@@ -1,0 +1,61 @@
+[project]
+name = "cambridge-frequency-map"
+version = "0.1.0"
+description = "A to-scale bus frequency map of Cambridge"
+requires-python = ">=3.14"
+dependencies = [
+    "geopandas",
+    "pandas",
+    "shapely>=2",
+    "pyproj",
+    "pyarrow",
+    "osmium",
+    "numpy",
+    "requests",
+    "holidays",
+]
+
+[project.scripts]
+cfm = "cfm.cli:main"
+
+[build-system]
+requires = ["uv_build"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "cfm"
+
+[dependency-groups]
+dev = [
+    "pytest",
+    "responses",
+    "mypy",
+    "pylint",
+    "isort",
+    "numpydoc",
+    "types-requests",
+    "types-shapely",
+    "pandas-stubs",
+]
+
+[tool.isort]
+multi_line_output = 3
+include_trailing_comma = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["data: needs the full downloads in data/"]
+
+[[tool.mypy.overrides]]
+module = ["geopandas.*", "osmium.*", "pyarrow.*"]
+ignore_missing_imports = true
+
+[tool.pylint.main]
+extension-pkg-allow-list = ["osmium"]
+
+[tool.pylint.design]
+max-attributes = 8
+min-public-methods = 1
+
+[tool.pylint."messages control"]
+disable = ["duplicate-code", "redefined-outer-name"]

@@ -1,0 +1,74 @@
+[sheet]
+width = 594                                  # mm
+height = 841                                 # mm
+extent = [539500, 250900, 553000, 265200]    # metres, EPSG:27700
+scale = 25000
+origin = [27, 27]                            # mm
+
+[base]
+tolerance = 0.1      # mm on paper
+speck = 0.25         # square mm on paper
+closing = 18         # metres
+margin = 500         # metres kept beyond the extent
+
+[base.park_and_ride] # OSM way id to label
+4162064 = "Madingley Road Park & Ride"
+28466588 = "Milton Park & Ride"
+3752929 = "Newmarket Road Park & Ride"
+4355183 = "Babraham Road Park & Ride"
+4079949 = "Trumpington Park & Ride"
+
+[streets]
+margin = 5000        # metres of streets kept beyond the extent
+private = 4.0        # cost factor on private roads
+guideway_detour = 10.0
+u_turn = 300         # metres
+
+[streets.factors]
+motorway = 1.0
+trunk = 1.0
+primary = 1.0
+secondary = 1.0
+tertiary = 1.05
+unclassified = 1.15
+residential = 1.35
+road = 1.35
+living_street = 1.6
+service = 2.2
+pedestrian = 2.2
+busway = 1.0
+bus_guideway = 0.9
+
+[streets.coach_factors] # multiplied in, for coaches only
+motorway = 0.5
+trunk = 0.55
+primary = 0.8
+
+[stops]
+reach = 40           # metres
+far_reach = 150      # metres, when nothing is within reach
+spots = 8
+gap_cost = 4.0       # per metre from stop to street
+wrong_side = 30      # metres
+wrong_bearing = 60   # metres
+bearing_limit = 100  # degrees
+guideway_reach = 20  # metres
+
+[shapes]
+corridor = 22        # metres
+off_corridor = 12.0
+worst_gap = 200      # metres
+longest = 1.7        # shape length over stop-to-stop length
+
+[checks]
+off_shape = 0.10     # share of a path away from its shape
+agreement = 0.90     # share of a path on the relation's ways
+
+[checks.operators]   # operator code to a word in OSM's operator tag
+SCCM = "stagecoach"
+WHIP = "whippet"
+A2BR = "a2b"
+TMSB = "central connect"
+SESX = "stephensons"
+STCB = "star"
+MYAL = "myall"
