@@ -46,7 +46,8 @@ class BaseSettings:
     speck : float
         Smallest area kept, in square mm on paper.
     closing : float
-        Gap closed between shapes, in metres.
+        Distance built areas are grown and then shrunk by to close the
+        gaps between them, in metres.
     margin : float
         Ground kept beyond the extent, in metres.
     park_and_ride : dict[str, str]

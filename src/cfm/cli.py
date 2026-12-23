@@ -5,7 +5,12 @@ from collections.abc import Sequence
 from datetime import date
 from pathlib import Path
 
-from cfm.sources import SourceError, SourceName, adopt, fetch
+from cfm.basemap import build_base, find_places
+from cfm.osm import read_extract
+from cfm.settings import load_settings
+from cfm.sheet import grown
+from cfm.sources import SourceError, SourceName, adopt, fetch, latest
+from cfm.streets import build_streets
 
 logger = logging.getLogger(__name__)
 
@@ -30,6 +35,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     store = args.data / 'sources'
     if args.command == 'fetch':
         return _fetch(store=store, names=args.names or list(SourceName))
+    if args.command == 'base':
+        return _base(data=args.data, config=args.config)
+    if args.command == 'streets':
+        return _streets(data=args.data, config=args.config)
     return _adopt(store=store, name=args.name, path=args.path, day=args.date)
 
 
@@ -64,6 +73,8 @@ def _parser() -> argparse.ArgumentParser:
         metavar='YYYY-MM-DD',
         help='when it was downloaded',
     )
+    commands.add_parser('base', help='build the base map layers')
+    commands.add_parser('streets', help='build the street graph')
     return parser
 
 
@@ -120,4 +131,75 @@ def _adopt(*, store: Path, name: SourceName, path: Path, day: date) -> int:
         logger.error('%s', error)
         return 1
     logger.info('%s: stored %s', name, stored)
+    return 0
+
+
+def _base(*, data: Path, config: Path) -> int:
+    """Build the base map layers and the list of places.
+
+    Parameters
+    ----------
+    data : Path
+        Folder with the sources. The tables go in its ``build`` folder.
+    config : Path
+        Folder of the map's settings.
+
+    Returns
+    -------
+    int
+        1 when there is no extract to read, and 0 otherwise.
+    """
+    settings = load_settings(path=config / 'map.toml')
+    try:
+        source = latest(store=data / 'sources', name=SourceName.OSM)
+    except SourceError as error:
+        logger.error('%s', error)
+        return 1
+    box = grown(box=settings.sheet.extent, margin=settings.base.margin)
+    extract = read_extract(path=source, area=box)
+    base = build_base(
+        extract=extract,
+        box=box,
+        scale=settings.sheet.scale,
+        settings=settings.base,
+    )
+    places = find_places(extract=extract, box=box, settings=settings.base)
+    build = data / 'build'
+    build.mkdir(parents=True, exist_ok=True)
+    base.to_parquet(build / 'base.parquet')
+    places.to_parquet(build / 'places.parquet')
+    logger.info('base: %d layers, %d places', len(base), len(places))
+    return 0
+
+
+def _streets(*, data: Path, config: Path) -> int:
+    """Build the edges of the street graph.
+
+    Parameters
+    ----------
+    data : Path
+        Folder with the sources. The table goes in its ``build`` folder.
+    config : Path
+        Folder of the map's settings.
+
+    Returns
+    -------
+    int
+        1 when there is no extract to read, and 0 otherwise.
+    """
+    settings = load_settings(path=config / 'map.toml')
+    try:
+        source = latest(store=data / 'sources', name=SourceName.OSM)
+    except SourceError as error:
+        logger.error('%s', error)
+        return 1
+    area = grown(
+        box=settings.sheet.extent, margin=settings.streets.margin,
+    )
+    extract = read_extract(path=source, area=area)
+    streets = build_streets(lines=extract.lines, settings=settings.streets)
+    build = data / 'build'
+    build.mkdir(parents=True, exist_ok=True)
+    streets.to_parquet(build / 'streets.parquet')
+    logger.info('streets: %d edges', len(streets))
     return 0
