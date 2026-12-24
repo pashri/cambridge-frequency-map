@@ -73,3 +73,41 @@ TMSB = "central connect"
 SESX = "stephensons"
 STCB = "star"
 MYAL = "myall"
+
+[network]
+margin = 500         # metres of route kept beyond the extent
+reach = 13           # metres; half the width streets are merged over
+hole = 11            # metres; half the width of a gap that is filled
+opening = 4          # metres
+cell = 2             # metres
+smooth = 14          # metres
+
+[lines]
+band = [10, 15]      # hours of the day
+thresholds = [4, 2, 1] # buses an hour: frequent, regular, hourly
+share = 0.75         # of a route's best street, to count as the same class
+gap = 0.2            # mm between lines
+cap = 5.0            # mm; widest bundle with a line per route
+hard = 6.5           # mm; never a line per route above this
+flip = 250           # metres; cost of changing between the two
+
+[lines.widths]       # mm
+frequent = 1.5
+regular = 1.05
+hourly = 0.7
+few = 0.5
+rare = 0.4
+coach = 0.35
+
+[lines.colours]
+frequent = "#40106E"
+regular = "#C2316B"
+hourly = "#F08A24"
+few = "#4FA3A0"
+rare = "#9C9C94"
+coach = "#5B5B5B"
+
+[insets]
+scale = 10000
+centre = [544700, 257700, 546100, 259300]    # metres, EPSG:27700
+hospital = [545200, 254500, 547000, 257500]  # metres, EPSG:27700

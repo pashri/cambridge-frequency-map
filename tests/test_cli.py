@@ -1,4 +1,5 @@
 """Tests for the command line."""
+import argparse
 import json
 import shutil
 from collections.abc import Callable
@@ -11,6 +12,7 @@ import geopandas as gpd
 import pandas as pd
 import pytest
 import responses
+from conftest import warnings_in
 
 from cfm.cli import main
 from cfm.proof import VIA_BLOCK
@@ -18,6 +20,9 @@ from cfm.relations import Relation, Verdict
 from cfm.sources import SOURCES, SourceName
 
 CONFIG: Final[Path] = Path(__file__).parents[1] / 'config'
+CONFIG_FILES: Final[tuple[str, ...]] = (
+    'map.toml', 'terms.toml', 'overrides.toml', 'layout.toml',
+)
 
 
 @responses.activate
@@ -138,54 +143,9 @@ def test_main_streets_nothing_stored(
     assert 'osm: nothing stored; run cfm fetch' in caplog.text
 
 
-@pytest.fixture
-def _stored(
-    tmp_path: Path, south_pbf: Path, buses_zip: Path, naptan_csv: Path,
-) -> None:
-    """Store a copy of every source.
-
-    Parameters
-    ----------
-    tmp_path : Path
-        Folder of the data.
-    south_pbf : Path
-        A piece of OpenStreetMap.
-    buses_zip : Path
-        A piece of the bus timetable.
-    naptan_csv : Path
-        Its stops in NaPTAN.
-    """
-    for name, path in (
-        ('osm', south_pbf), ('buses', buses_zip), ('naptan', naptan_csv),
-    ):
-        assert main([
-            '--data', str(tmp_path), 'adopt', name, str(path),
-            '--date', '2026-12-23',
-        ]) == 0
-
-
-@pytest.fixture
-def small_store(tmp_path: Path, _stored: None) -> list[str]:
-    """Return the arguments that point to the small sources.
-
-    Parameters
-    ----------
-    tmp_path : Path
-        Folder of the data.
-    _stored : None
-        Puts the sources there.
-
-    Returns
-    -------
-    list[str]
-        What goes before the name of a command.
-    """
-    return ['--data', str(tmp_path), '--config', str(CONFIG)]
-
-
 @pytest.mark.usefixtures('_stored')
 def test_main_timetable_writes_tables(tmp_path: Path) -> None:
-    """The timetable command writes the patterns, stops and week."""
+    """The timetable command writes the patterns, times, stops and week."""
     assert main([
         '--data', str(tmp_path), '--config', str(CONFIG), 'timetable',
     ]) == 0
@@ -198,7 +158,9 @@ def test_main_timetable_writes_tables(tmp_path: Path) -> None:
     }
     patterns = pd.read_parquet(build / 'patterns.parquet')
     stops = gpd.read_parquet(build / 'stops.parquet')
+    times = pd.read_parquet(build / 'times.parquet')
     assert set(patterns['stops'].explode()) <= set(stops['stop_id'])
+    assert set(times['pattern_id']) == set(patterns['pattern_id'])
     assert stops.columns.tolist() == [
         'stop_id', 'name', 'bearing', 'geometry',
     ]
@@ -355,7 +317,10 @@ def test_main_paths_checks_relations(
 def test_main_draw_writes_map(tmp_path: Path) -> None:
     """The draw command draws every route that has a path."""
     arguments = ['--data', str(tmp_path), '--config', str(CONFIG)]
-    for command in ('base', 'streets', 'timetable', 'paths', 'draw'):
+    for command in (
+        'base', 'streets', 'timetable', 'paths', 'network', 'counts',
+        'draw',
+    ):
         assert main([*arguments, command]) == 0
     text = (tmp_path / 'out' / 'map.svg').read_text(encoding='utf-8')
     build = tmp_path / 'build'
@@ -423,11 +388,13 @@ def test_build_runs_every_stage(
     assert set(files_in(folder=tmp_path / 'build')) == {
         'base.parquet', 'places.parquet', 'streets.parquet',
         'stops.parquet', 'patterns.parquet', 'week.json', 'steps.parquet',
-        'calls.parquet', 'checks.parquet',
+        'calls.parquet', 'checks.parquet', 'times.parquet',
+        'nodes.parquet', 'network.parquet', 'chains.parquet',
+        'network.json', 'counts.parquet', 'counts.json',
     }
-    assert {'map.svg', 'proof/index.html', 'proof/WHIP-U1-1.svg'} <= set(
-        files_in(folder=tmp_path / 'out'),
-    )
+    assert {
+        'map.svg', 'network.svg', 'proof/index.html', 'proof/WHIP-U1-1.svg',
+    } <= set(files_in(folder=tmp_path / 'out'))
     checks = pd.read_parquet(tmp_path / 'build' / 'checks.parquet')
     assert set(checks['verdict']) == {'unchecked'}
 
@@ -435,13 +402,13 @@ def test_build_runs_every_stage(
 def test_build_twice_same_output(
     tmp_path: Path, small_store: list[str],
 ) -> None:
-    """A second build gives the same map and page, byte for byte."""
+    """A second build gives the same files, byte for byte."""
     assert main([*small_store, 'build']) == 0
-    first = files_in(folder=tmp_path / 'out')
+    first = files_in(folder=tmp_path)
     shutil.rmtree(tmp_path / 'build')
     shutil.rmtree(tmp_path / 'out')
     assert main([*small_store, 'build']) == 0
-    assert files_in(folder=tmp_path / 'out') == first
+    assert files_in(folder=tmp_path) == first
 
 
 def test_build_named_week(tmp_path: Path, small_store: list[str]) -> None:
@@ -508,16 +475,13 @@ def test_build_refresh_failed_download(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     """A failed download is a warning, and the stored copy is built."""
-    (config / 'overrides.toml').write_text('', encoding='utf-8')
+    for name in ('overrides.toml', 'layout.toml'):
+        (config / name).write_text('', encoding='utf-8')
     for source in SOURCES.values():
         responses.get(source.url, status=HTTPStatus.BAD_GATEWAY)
     arguments = [*small_store, '--config', str(config)]
     assert main([*arguments, 'build', '--refresh']) == 0
-    warnings = [
-        record.getMessage()
-        for record in caplog.records
-        if record.levelname == 'WARNING'
-    ]
+    warnings = warnings_in(caplog=caplog)
     assert len(warnings) == len(SourceName)
     assert all('kept 2026-12-23' in warning for warning in warnings)
     assert (tmp_path / 'out' / 'map.svg').is_file()
@@ -535,11 +499,27 @@ def test_build_refresh_nothing_stored(tmp_path: Path) -> None:
     assert not (tmp_path / 'build').exists()
 
 
+def test_main_command_without_a_stage(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A command that has no stage is an error, not a silent success."""
+    parser = argparse.ArgumentParser()
+    parser.set_defaults(command='later', data=tmp_path, config=CONFIG)
+    monkeypatch.setattr('cfm.cli._parser', lambda: parser)
+    with pytest.raises(ValueError, match='later'):
+        main([])
+
+
 @pytest.mark.parametrize(
     ('command', 'needed'),
     [
         ('paths', ['streets', 'timetable']),
-        ('draw', ['base', 'streets', 'timetable', 'paths']),
+        ('network', ['base', 'streets', 'timetable', 'paths']),
+        ('counts', ['streets', 'timetable', 'paths', 'network']),
+        (
+            'draw',
+            ['base', 'streets', 'timetable', 'paths', 'network', 'counts'],
+        ),
         ('proof', ['base', 'streets', 'timetable', 'paths']),
     ],
 )
@@ -574,24 +554,7 @@ def test_stage_without_one_table(
     ]
 
 
-@pytest.fixture
-def config(tmp_path: Path) -> Path:
-    """Return a copy of the map's settings to change.
-
-    Parameters
-    ----------
-    tmp_path : Path
-        Where the copy goes.
-
-    Returns
-    -------
-    Path
-        The folder.
-    """
-    return Path(shutil.copytree(CONFIG, tmp_path / 'config'))
-
-
-@pytest.mark.parametrize('name', ['map.toml', 'terms.toml', 'overrides.toml'])
+@pytest.mark.parametrize('name', CONFIG_FILES)
 @pytest.mark.parametrize(
     ('text', 'problem'),
     [
@@ -619,7 +582,7 @@ def test_build_broken_toml(
     assert problem in message and '\n' not in message
 
 
-@pytest.mark.parametrize('name', ['map.toml', 'terms.toml', 'overrides.toml'])
+@pytest.mark.parametrize('name', CONFIG_FILES)
 def test_build_missing_config_file(
     tmp_path: Path,
     config: Path,
@@ -686,7 +649,7 @@ def test_build_bad_overrides_changes_no_table(
     ]
 
 
-@pytest.mark.parametrize('command', ['draw', 'proof'])
+@pytest.mark.parametrize('command', ['network', 'draw', 'proof'])
 @pytest.mark.parametrize(
     ('table', 'problem'),
     [
@@ -705,7 +668,9 @@ def test_stage_with_tables_of_different_runs(
     problem: str,
 ) -> None:
     """Paths of another week or other streets are refused, not drawn."""
-    for name in ('base', 'streets', 'timetable', 'paths'):
+    for name in (
+        'base', 'streets', 'timetable', 'paths', 'network', 'counts',
+    ):
         assert main([*small_store, name]) == 0
     build = tmp_path / 'build'
     path = build / f'{table}.parquet'
@@ -715,11 +680,12 @@ def test_stage_with_tables_of_different_runs(
         streets[streets['edge_id'] != used].to_parquet(path)
     else:
         pd.read_parquet(path).iloc[1:].to_parquet(path)
+    before = files_in(folder=tmp_path)
     caplog.clear()
     assert main([*small_store, command]) == 1
     message, = [record.getMessage() for record in caplog.records]
     assert problem in message and message.endswith('; run cfm paths')
-    assert not (tmp_path / 'out').exists()
+    assert files_in(folder=tmp_path) == before
 
 
 @pytest.mark.parametrize(
@@ -748,14 +714,13 @@ def test_build_names_unusable_override(
 ) -> None:
     """An override that is not used is named once, and the build goes on."""
     start, end = leg
+    (config / 'layout.toml').write_text('', encoding='utf-8')
     (config / 'overrides.toml').write_text(
         f'[[via]]\noperator = "A2BR"\nroute = "{route}"\nfrom = "{start}"\n'
         f'to = "{end}"\npoints = [[257790, 544870]]\nnote = ""\n',
         encoding='utf-8',
     )
     assert main([*small_store, '--config', str(config), 'build']) == 0
-    assert [
-        record.getMessage()
-        for record in caplog.records
-        if record.levelname == 'WARNING'
-    ] == [f'override A2BR:{route} from {start} to {end}: {problem}']
+    assert warnings_in(caplog=caplog) == [
+        f'override A2BR:{route} from {start} to {end}: {problem}',
+    ]

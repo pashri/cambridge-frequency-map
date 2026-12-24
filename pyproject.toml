@@ -13,6 +13,10 @@ dependencies = [
     "numpy",
     "requests",
     "holidays",
+    "scipy",
+    "networkx",
+    "scikit-image",
+    "pillow",
 ]
 
 [project.scripts]
@@ -36,6 +40,8 @@ dev = [
     "types-requests",
     "types-shapely",
     "pandas-stubs",
+    "types-networkx",
+    "scipy-stubs",
 ]
 
 [tool.isort]

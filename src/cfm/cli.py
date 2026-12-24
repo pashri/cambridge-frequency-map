@@ -13,14 +13,10 @@ import pandas as pd
 
 from cfm.basemap import build_base, find_places
 from cfm.config import ConfigError
-from cfm.drawing import (
-    TableError,
-    Tables,
-    draw_map,
-    load_tables,
-    table_problems,
-    write_svg,
-)
+from cfm.corrections import load_corrections
+from cfm.counts_stage import run_counts
+from cfm.drawing import TableError, draw_map, load_drawable, write_svg
+from cfm.network_stage import run_network
 from cfm.osm import extract_time, read_extract
 from cfm.overrides import load_overrides, override_problems
 from cfm.paths import (
@@ -38,6 +34,7 @@ from cfm.settings import Settings, load_settings
 from cfm.sheet import grown, sheet_from
 from cfm.sources import SourceError, SourceName, adopt, fetch, latest
 from cfm.streets import build_streets, load_graph
+from cfm.times import build_times
 from cfm.timetable import Timetable, load_shapes, load_timetable
 from cfm.week import (
     WeekError,
@@ -50,13 +47,21 @@ from cfm.week import (
 TABLES: Final[dict[str, tuple[str, ...]]] = {  # files by command
     'base': ('base.parquet', 'places.parquet'),
     'streets': ('streets.parquet',),
-    'timetable': ('patterns.parquet', 'stops.parquet', 'week.json'),
+    'timetable': (
+        'patterns.parquet', 'times.parquet', 'stops.parquet', 'week.json',
+    ),
     'paths': ('steps.parquet', 'calls.parquet', 'checks.parquet'),
+    'network': (
+        'nodes.parquet', 'network.parquet', 'chains.parquet', 'network.json',
+    ),
+    'counts': ('counts.parquet', 'counts.json'),
 }
 INPUTS: Final[dict[str, tuple[str, ...]]] = {  # commands to run before
     'paths': ('streets', 'timetable'),
+    'network': ('base', 'streets', 'timetable', 'paths'),
+    'counts': ('streets', 'timetable', 'paths', 'network'),
     'draw': tuple(TABLES),
-    'proof': tuple(TABLES),
+    'proof': ('base', 'streets', 'timetable', 'paths'),
 }
 
 logger = logging.getLogger(__name__)
@@ -119,20 +124,10 @@ def main(argv: Sequence[str] | None = None) -> int:
                     path=args.path,
                     day=args.date,
                 )
-            case 'base':
-                _base(data=args.data, config=args.config)
-            case 'streets':
-                _streets(data=args.data, config=args.config)
             case 'timetable':
                 _timetable(
                     data=args.data, config=args.config, day=args.week,
                 )
-            case 'paths':
-                _paths(data=args.data, config=args.config)
-            case 'draw':
-                _draw(data=args.data, config=args.config)
-            case 'proof':
-                _proof(data=args.data, config=args.config)
             case 'build':
                 return _build(
                     data=args.data,
@@ -140,10 +135,48 @@ def main(argv: Sequence[str] | None = None) -> int:
                     day=args.week,
                     refresh=args.refresh,
                 )
+            case stage:
+                _run_stage(name=stage, data=args.data, config=args.config)
     except (ConfigError, SourceError, TableError, WeekError) as error:
         logger.error('%s', error)
         return 1
     return 0
+
+
+def _run_stage(*, name: str, data: Path, config: Path) -> None:
+    """Run a stage that has no arguments of its own.
+
+    Parameters
+    ----------
+    name : str
+        The command.
+    data : Path
+        Folder with the sources, the tables and the drawings.
+    config : Path
+        Folder of the map's settings.
+
+    Raises
+    ------
+    ValueError
+        If no stage has that name.
+    """
+    match name:
+        case 'base':
+            _base(data=data, config=config)
+        case 'streets':
+            _streets(data=data, config=config)
+        case 'paths':
+            _paths(data=data, config=config)
+        case 'network':
+            run_network(data=data, config=config)
+        case 'counts':
+            run_counts(data=data, config=config)
+        case 'draw':
+            _draw(data=data, config=config)
+        case 'proof':
+            _proof(data=data, config=config)
+        case _:
+            raise ValueError(f'no stage for the command {name}')
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -183,6 +216,12 @@ def _parser() -> argparse.ArgumentParser:
         'timetable', help='build the stop patterns of one week',
     )
     commands.add_parser('paths', help='fit every route to the streets')
+    commands.add_parser(
+        'network', help='merge the streets and follow every route on them',
+    )
+    commands.add_parser(
+        'counts', help='class every route by street from its midday buses',
+    )
     commands.add_parser('draw', help='draw the map')
     commands.add_parser(
         'proof', help='write a page to check guessed and disputed routes',
@@ -406,7 +445,7 @@ def _load_week(
 
 
 def _write_week(*, job: Job, timetable: Timetable, monday: date) -> None:
-    """Write the stop patterns of a week, its stops and its versions.
+    """Write the patterns of a week, its times, stops and versions.
 
     Parameters
     ----------
@@ -418,12 +457,14 @@ def _write_week(*, job: Job, timetable: Timetable, monday: date) -> None:
         First day of the week.
     """
     patterns = build_patterns(timetable=timetable, monday=monday)
+    times = build_times(timetable=timetable, monday=monday)
     week = {
         'monday': monday.isoformat(),
         'feed_version': timetable.version,
         'extract_time': extract_time(path=job.sources[SourceName.OSM]),
     }
     patterns.to_parquet(job.build / 'patterns.parquet')
+    times.to_parquet(job.build / 'times.parquet')
     timetable.stops.to_parquet(job.build / 'stops.parquet')
     (job.build / 'week.json').write_text(
         f'{json.dumps(week, indent=2)}\n', encoding='utf-8',
@@ -574,31 +615,6 @@ def _checks(
     ]
 
 
-def _load_drawable(*, data: Path) -> Tables:
-    """Load the tables to draw from.
-
-    Parameters
-    ----------
-    data : Path
-        Folder with the tables in its ``build`` folder.
-
-    Returns
-    -------
-    Tables
-        The tables.
-
-    Raises
-    ------
-    TableError
-        If the paths were fitted to other tables.
-    """
-    tables = load_tables(folder=data / 'build')
-    problems = table_problems(tables=tables)
-    if problems:
-        raise TableError(f'{", ".join(problems)}; run cfm paths')
-    return tables
-
-
 def _draw(*, data: Path, config: Path) -> None:
     """Draw the map from the tables of the build commands.
 
@@ -613,7 +629,7 @@ def _draw(*, data: Path, config: Path) -> None:
     settings = load_settings(path=config / 'map.toml')
     root = draw_map(
         sheet=sheet_from(settings=settings),
-        tables=_load_drawable(data=data),
+        tables=load_drawable(folder=data / 'build'),
     )
     path = data / 'out' / 'map.svg'
     write_svg(root=root, path=path)
@@ -633,7 +649,7 @@ def _proof(*, data: Path, config: Path) -> None:
     """
     folder = data / 'out' / 'proof'
     count = write_proof(
-        tables=_load_drawable(data=data),
+        tables=load_drawable(folder=data / 'build'),
         extent=load_settings(path=config / 'map.toml').sheet.extent,
         folder=folder,
     )
@@ -666,6 +682,7 @@ def _build(
     load_settings(path=config / 'map.toml')
     load_terms(path=config / 'terms.toml')
     load_overrides(path=config / 'overrides.toml')
+    load_corrections(path=config / 'layout.toml')
     names = list(SourceName)
     if refresh and _fetch(store=data / 'sources', names=names):
         return 1
@@ -675,6 +692,8 @@ def _build(
     _streets(data=data, config=config)
     _write_week(job=job, timetable=timetable, monday=monday)
     _paths(data=data, config=config)
+    run_network(data=data, config=config)
+    run_counts(data=data, config=config)
     _draw(data=data, config=config)
     _proof(data=data, config=config)
     return 0

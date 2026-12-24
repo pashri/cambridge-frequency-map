@@ -1,0 +1,43 @@
+# Points are in metres, EPSG:27700.
+
+[[join]]
+name = "Mitcham's Corner"
+points = [[545189, 259453], [545319, 259494]]
+
+[[collapse]]
+name = "Quy Interchange"
+inside = [551497, 259643]
+
+[[collapse]]
+name = "Histon Interchange"
+inside = [544372, 261758]
+
+[[collapse]]
+name = "Haggis Farm"
+inside = [542149, 256809]
+
+[[collapse]]
+name = "Round Church Street and Bridge Street"
+inside = [544920, 258802]
+
+[[box]]
+name = "Drummer Street"
+label = ["Drummer", "Street"]
+points = [[545213, 258475], [545263, 258437], [545349, 258417], [545179, 258333], [545203, 258265]]
+views = ["main", "centre"]
+
+[[box]]
+name = "Station Place"
+label = ["Station", "Place"]
+points = [[546043, 257067], [546069, 257053], [545945, 257049], [546034, 256955]]
+views = ["main", "hospital"]
+
+[[by_class]]
+name = "Around Drummer Street"
+centre = [545260, 258380]
+radius = 400
+views = ["centre"]
+
+[[shared]]
+name = "114, run by two operators"
+routes = ["A2BR:114", "STCB:114"]

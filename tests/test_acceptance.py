@@ -1,4 +1,7 @@
 """Check of a whole build from the downloads of 2026-12-23."""
+import logging
+from collections.abc import Sequence
+from itertools import pairwise
 from pathlib import Path
 from typing import Final
 
@@ -9,6 +12,7 @@ import shapely
 
 from cfm.cli import main
 from cfm.drawing import Tables, load_tables
+from cfm.network import Network, StreetChain, chains_from, load_network
 from cfm.overrides import load_overrides
 from cfm.paths import Fitter, PathSource, Pattern, path_tables
 from cfm.relations import run_edges
@@ -221,3 +225,77 @@ def test_acceptance_december_feed(
         places=built_tables.places, extent=map_extent,
     ) == {'WBC', 'CMB', 'CBG', 'CMS', 'SED'}
     assert median_free_agreement >= LEAST_AGREEMENT
+
+
+def gaps(*, network: Network, chains: Sequence[StreetChain]) -> int:
+    """Count the neighbouring visits that do not share a node.
+
+    Parameters
+    ----------
+    network : Network
+        The network.
+    chains : Sequence[StreetChain]
+        The chains.
+
+    Returns
+    -------
+    int
+        How many visits start where the one before did not end.
+    """
+    count = 0
+    for chain in chains:
+        for before, after in pairwise(chain.visits):
+            last = network.streets[before.street]
+            following = network.streets[after.street]
+            left = last.end if before.forward else last.start
+            joined = following.start if after.forward else following.end
+            count += left != joined
+    return count
+
+
+@pytest.mark.data
+def test_acceptance_network(_built: Path) -> None:
+    """Every pattern follows joined streets of a network of known size."""
+    network = load_network(folder=_built)
+    chains = chains_from(table=pd.read_parquet(_built / 'chains.parquet'))
+    patterns = pd.read_parquet(_built / 'patterns.parquet')
+    print(
+        f'{len(network.nodes)} nodes, {len(network.streets)} streets, '
+        f'{len(chains)} pieces',
+    )
+    assert 240 <= len(network.nodes) <= 270
+    assert 320 <= len(network.streets) <= 352
+    assert {chain.pattern_id for chain in chains} == set(
+        patterns['pattern_id'],
+    )
+    assert gaps(network=network, chains=chains) == 0
+    assert all(
+        street.start != street.end for street in network.streets.values()
+    )
+
+
+@pytest.mark.data
+def test_acceptance_counts(
+    _built: Path, caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The known routes have known counts, and no street is lost."""
+    counts = pd.read_parquet(_built / 'counts.parquet')
+    best = counts.groupby('route')['hourly'].max()
+    assert len(best) == 48
+    assert 'coach' in best and 'A2BR:114' in best
+    assert 'STCB:114' not in best
+    assert best['SCCM:1'] == pytest.approx(5.2, abs=0.2)
+    assert best['WHIP:U1'] == pytest.approx(2.2, abs=0.2)
+    caplog.set_level(logging.INFO)
+    assert main([
+        '--data', str(_built.parent), '--config', str(ROOT / 'config'),
+        'counts',
+    ]) == 0
+    network = load_network(folder=_built)
+    empty = {
+        number: network.streets[number].line.interpolate(0.5, normalized=True)
+        for number in network.streets.keys() - set(counts['street'])
+    }
+    assert len(empty) < 5
+    for middle in empty.values():
+        assert f'at ({middle.x:.0f}, {middle.y:.0f})' in caplog.text

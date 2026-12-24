@@ -1,5 +1,6 @@
 """Shared fixtures: small timetable feeds and pieces of OpenStreetMap."""
 import io
+import shutil
 import zipfile
 from collections.abc import Callable, Collection, Mapping, Sequence
 from pathlib import Path
@@ -9,6 +10,8 @@ import geopandas as gpd
 import pytest
 from shapely import LineString, Point
 
+from cfm.cli import main
+from cfm.network import Network, Street
 from cfm.osm import GRID, Extract, read_extract
 from cfm.settings import (
     BaseSettings,
@@ -526,3 +529,153 @@ def load_feed(
         )
 
     return load
+
+
+@pytest.fixture(scope='session')
+def make_network() -> Callable[..., Network]:
+    """Give a function that joins nodes with straight streets.
+
+    Returns
+    -------
+    Callable[..., Network]
+        Takes ``nodes``, positions by node id, and ``streets``, the start
+        and end of each street by street id.
+    """
+    def build(
+        nodes: Mapping[int, tuple[float, float]],
+        streets: Mapping[int, tuple[int, int]],
+    ) -> Network:
+        """Make the network.
+
+        Parameters
+        ----------
+        nodes : Mapping[int, tuple[float, float]]
+            Position by node id.
+        streets : Mapping[int, tuple[int, int]]
+            Start and end by street id.
+
+        Returns
+        -------
+        Network
+            The network.
+        """
+        return Network(
+            nodes={node: Point(place) for node, place in nodes.items()},
+            streets={
+                street: Street(
+                    start=start,
+                    end=end,
+                    line=LineString([nodes[start], nodes[end]]),
+                )
+                for street, (start, end) in streets.items()
+            },
+        )
+
+    return build
+
+
+@pytest.fixture
+def _stored(
+    tmp_path: Path, south_pbf: Path, buses_zip: Path, naptan_csv: Path,
+) -> None:
+    """Store a copy of every source.
+
+    Parameters
+    ----------
+    tmp_path : Path
+        Folder of the data.
+    south_pbf : Path
+        A piece of OpenStreetMap.
+    buses_zip : Path
+        A piece of the bus timetable.
+    naptan_csv : Path
+        Its stops in NaPTAN.
+    """
+    for name, path in (
+        ('osm', south_pbf), ('buses', buses_zip), ('naptan', naptan_csv),
+    ):
+        assert main([
+            '--data', str(tmp_path), 'adopt', name, str(path),
+            '--date', '2026-12-23',
+        ]) == 0
+
+
+@pytest.fixture
+def small_store(tmp_path: Path, _stored: None) -> list[str]:
+    """Return the arguments that point to the small sources.
+
+    Parameters
+    ----------
+    tmp_path : Path
+        Folder of the data.
+    _stored : None
+        Puts the sources there.
+
+    Returns
+    -------
+    list[str]
+        What goes before the name of a command.
+    """
+    return ['--data', str(tmp_path), '--config', str(CONFIG)]
+
+
+@pytest.fixture
+def config(tmp_path: Path) -> Path:
+    """Return a copy of the map's settings to change.
+
+    Parameters
+    ----------
+    tmp_path : Path
+        Where the copy goes.
+
+    Returns
+    -------
+    Path
+        The folder.
+    """
+    return Path(shutil.copytree(CONFIG, tmp_path / 'config'))
+
+
+@pytest.fixture
+def fitted_store(small_store: list[str], config: Path) -> list[str]:
+    """Run every command that comes before the network.
+
+    Parameters
+    ----------
+    small_store : list[str]
+        Arguments that point to the small sources.
+    config : Path
+        A copy of the settings. Its layout has no corrections.
+
+    Returns
+    -------
+    list[str]
+        What goes before the name of a command.
+    """
+    (config / 'layout.toml').write_text('', encoding='utf-8')
+    arguments = [*small_store, '--config', str(config)]
+    for command in ('base', 'streets', 'timetable', 'paths'):
+        assert main([*arguments, command]) == 0
+    return arguments
+
+
+def warnings_in(*, caplog: pytest.LogCaptureFixture) -> list[str]:
+    """List the warnings, but for those of patterns with no chain.
+
+    Parameters
+    ----------
+    caplog : pytest.LogCaptureFixture
+        What was logged. The small sources have two patterns that go round
+        a loop too far from the network to follow.
+
+    Returns
+    -------
+    list[str]
+        The other warnings, in order.
+    """
+    return [
+        record.getMessage()
+        for record in caplog.records
+        if record.levelname == 'WARNING'
+        and not record.getMessage().endswith('are not joined within 700 m')
+    ]

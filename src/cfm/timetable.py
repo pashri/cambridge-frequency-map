@@ -24,7 +24,7 @@ from cfm.sources import NAPTAN_COLUMNS
 COACH: Final[str] = '200'  # route_type
 TRIP_COLUMNS: Final[tuple[str, ...]] = (
     'trip_id', 'service_id', 'operator', 'route', 'coach', 'direction',
-    'shape_id', 'departure', 'stops',
+    'shape_id', 'departure', 'stops', 'times',
 )
 STOP_COLUMNS: Final[tuple[str, ...]] = (
     'stop_id', 'name', 'bearing', 'geometry',
@@ -40,9 +40,10 @@ class Timetable:
     trips : pd.DataFrame
         One row per trip: ``trip_id``, ``service_id``, ``operator``,
         ``route``, ``coach``, ``direction``, ``shape_id``, ``departure``
-        (seconds after midnight) and ``stops`` (ids in order, on and off
-        the map). A route number alone is not unique: two operators can
-        use the same one.
+        (seconds after midnight), ``stops`` (ids in order, on and off
+        the map) and ``times`` (departure from each of ``stops``, ``nan``
+        where the feed has none). A route number alone is not unique: two
+        operators can use the same one.
     stops : gpd.GeoDataFrame
         One row per stop of those trips: ``stop_id``, ``name``,
         ``bearing`` and geometry.
@@ -192,8 +193,9 @@ def _load_calls(*, path: Path, inside: pd.Series) -> pd.DataFrame:
     Returns
     -------
     pd.DataFrame
-        ``trip_id``, ``departure`` from the first stop in seconds, and
-        ``stops``. A stop listed twice in a row is there once.
+        ``trip_id``, ``departure`` from the first stop in seconds,
+        ``stops``, and ``times`` at each of them. A stop listed twice in
+        a row is there once, with its first time.
     """
     rows = read_table(
         path=path,
@@ -210,13 +212,36 @@ def _load_calls(*, path: Path, inside: pd.Series) -> pd.DataFrame:
         .eq(rows[['trip_id', 'stop_id']].shift())
         .all(axis='columns')
     )
-    calls = rows[~repeated].groupby('trip_id', as_index=False).agg(
+    rows = rows[~repeated]
+    calls = rows.assign(
+        time=_seconds(times=rows['departure_time']),
+    ).groupby('trip_id', as_index=False).agg(
         departure=('departure_time', 'first'),
         stops=('stop_id', tuple),
+        times=('time', tuple),
     )
     return calls.assign(
         departure=[parse_time(value=text) for text in calls['departure']],
     )
+
+
+def _seconds(*, times: pd.Series) -> pd.Series:
+    """Convert times of day to seconds.
+
+    Parameters
+    ----------
+    times : pd.Series
+        Times as ``HH:MM:SS``, or ``''``.
+
+    Returns
+    -------
+    pd.Series
+        Seconds after midnight, ``nan`` where blank.
+    """
+    seconds = {
+        text: parse_time(value=text) for text in times.unique() if text
+    }
+    return times.map(seconds).astype(float)
 
 
 def _load_trips(*, path: Path) -> pd.DataFrame:
@@ -230,7 +255,8 @@ def _load_trips(*, path: Path) -> pd.DataFrame:
     Returns
     -------
     pd.DataFrame
-        The trip columns of a timetable but ``departure`` and ``stops``.
+        The trip columns of a timetable but ``departure``, ``stops`` and
+        ``times``.
     """
     agencies = read_table(
         path=path, name='agency', columns=['agency_id', 'agency_noc'],

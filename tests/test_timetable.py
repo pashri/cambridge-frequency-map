@@ -18,7 +18,7 @@ def test_load_timetable_columns(timetable: Timetable) -> None:
     """The tables have the columns that later stages read."""
     assert timetable.trips.columns.tolist() == [
         'trip_id', 'service_id', 'operator', 'route', 'coach', 'direction',
-        'shape_id', 'departure', 'stops',
+        'shape_id', 'departure', 'stops', 'times',
     ]
     assert timetable.stops.columns.tolist() == [
         'stop_id', 'name', 'bearing', 'geometry',
@@ -49,6 +49,28 @@ def test_load_timetable_repeated_call_is_one_stop(
     assert any('0500CCITY488' in stops for stops in trips['stops'])
     for stops in trips['stops']:
         assert all(a != b for a, b in pairwise(stops))
+
+
+def test_load_timetable_repeated_call_keeps_times_in_step(
+    load_feed: Callable[..., Timetable],
+) -> None:
+    """A stop listed twice in a row has one time, the first."""
+    trips = load_feed(stop_times=(
+        f'{TIMES}T1,10:00:00,10:00:00,S1,0\n'
+        'T1,10:05:00,10:05:00,S2,1\n'
+        'T1,10:07:00,10:07:00,S2,2\n'
+        'T1,10:30:00,10:30:00,FAR,3\n'
+    )).trips
+    assert trips['stops'].tolist() == [('S1', 'S2', 'FAR')]
+    assert trips['times'].tolist() == [(36000, 36300, 37800)]
+
+
+def test_load_timetable_blank_departure(
+    load_feed: Callable[..., Timetable],
+) -> None:
+    """A trip needs a time at its first stop."""
+    with pytest.raises(ValueError, match='invalid literal'):
+        load_feed(stop_times=f'{TIMES}T1,,,S1,0\nT1,,10:05:00,S2,1\n')
 
 
 def test_load_timetable_loop_keeps_both_ends(

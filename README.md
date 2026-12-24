@@ -23,9 +23,9 @@ uv run cfm build --refresh
 ```
 
 This downloads the sources, then runs `base`, `streets`, `timetable`, `paths`,
-`draw` and `proof` in that order. It writes the map to `data/out/map.svg` and
-the proof sheet to `data/out/proof/index.html`. The stages take about two
-minutes.
+`network`, `counts`, `draw` and `proof` in that order. It writes the map to
+`data/out/map.svg` and the proof sheet to `data/out/proof/index.html`. The
+stages take about three minutes.
 
 Leave out `--refresh` to build from the stored sources. The same sources and
 settings give the same files. Add `--week` with any day to use the week it is
@@ -41,6 +41,7 @@ These files are in `config/`:
 - `map.toml`: the sheet's size, extent and scale, and every tolerance
 - `terms.toml`: school terms and half-term breaks
 - `overrides.toml`: corrections to the streets a route uses
+- `layout.toml`: corrections to how the lines are laid out
 
 ### Correct a route
 
@@ -68,8 +69,50 @@ to read points from. Then run:
 
 ```sh
 uv run cfm paths
+uv run cfm network
+uv run cfm counts
 uv run cfm draw
 uv run cfm proof
+```
+
+### Correct the layout
+
+Add a table to `config/layout.toml`:
+
+```toml
+[[join]]
+name = "Mitcham's Corner"
+points = [[545189, 259453], [545319, 259494]]
+
+[[collapse]]
+name = "Quy Interchange"
+inside = [551497, 259643]
+
+[[keep]]
+name = "A small square"
+inside = [544870, 257790]
+
+[[shared]]
+name = "114, run by two operators"
+routes = ["A2BR:114", "STCB:114"]
+```
+
+- `[[join]]` makes one junction of several. `points` has a point within 60 m of
+  each.
+- `[[collapse]]` shrinks a loop of streets to one junction. `inside` is a point
+  within the loop, which is at most 1,200 m round.
+- `[[keep]]` stops a loop from being shrunk. `inside` is a point within it.
+- `[[shared]]` counts several routes as one, under the name of the first.
+  `routes` has the operator's code and the route number of each.
+- `name` is the place or the route, for messages.
+
+Points are eastings and northings in metres on the National Grid (EPSG:27700).
+Every key is needed. To read one off, open `data/out/network.svg` in a browser
+and hold the pointer over a junction. Then run:
+
+```sh
+uv run cfm network
+uv run cfm counts
 ```
 
 ## Sources
@@ -120,6 +163,8 @@ This reads the newest copy of all three sources and writes to `data/build/`:
 
 - `patterns.parquet`: one row per list of stops that a route serves, with its
   trips on each day of the week
+- `times.parquet`: one row per bus, with the seconds after midnight at which it
+  leaves each stop and the days it runs
 - `stops.parquet`: the stops
 - `week.json`: the week used, and the versions of the timetable and the
   OpenStreetMap extract
@@ -162,15 +207,77 @@ The command warns of any override that no longer matches a route, that repeats
 a leg, that cannot be followed or that is for a leg off the map. One that
 cannot be followed is left out, and `checks.parquet` says so.
 
+## Network
+
+```sh
+uv run cfm network
+```
+
+This reads the tables of `base`, `streets`, `timetable` and `paths`. It merges
+the streets that buses use, so that the two sides of a road are one line and a
+roundabout is one junction, and finds the merged streets that every path
+follows. It writes to `data/build/`:
+
+- `nodes.parquet`: the junctions, and the places where routes end or turn back
+- `network.parquet`: the merged streets, each between two nodes
+- `chains.parquet`: the merged streets of each path, in order of travel
+- `network.json`: a digest of each table and settings file that these depend on
+
+It also writes a page to check them by eye, `data/out/network.svg`:
+
+- thin grey lines: the streets that buses use
+- red lines: the merged streets
+- black dots: the nodes, each with its easting and northing as a title
+- blue rings: where a path turns back along the street it came by
+- green crosses: the points in `config/layout.toml`
+
+The command warns of any correction that finds nothing to change, and of any
+path that it cannot follow along the merged streets. That path has no rows in
+`chains.parquet`.
+
+## Counts
+
+```sh
+uv run cfm counts
+```
+
+This reads the tables of `streets`, `timetable`, `paths` and `network` and
+writes to `data/build/`:
+
+- `counts.parquet`: one row per merged street and route, with its buses an hour
+  and its class there
+- `counts.json`: a digest of the tables and settings files that these depend on
+
+A bus counts on a street when it is halfway along it between the hours of
+`band` in `config/map.toml`, at a time worked out from its stops on either
+side. The figure is for the busier direction, as a mean of Tuesday to
+Thursday. A bus that uses a street twice counts there once.
+
+The classes are:
+
+- `frequent`, `regular` and `hourly`: at least the buses an hour of
+  `thresholds`
+- `few`: fewer than that
+- `rare`: none between those hours, or not on every day from Monday to Friday
+- `coach`: every coach, all counted as one route
+
+A street with at least `share` of the buses of the route's best street has the
+class of the best street.
+
+The command names each street that no route runs on, by the easting and
+northing of its middle, and warns of any `[[shared]]` route that is not in the
+timetable. When a file that the network was made from has changed, it stops and
+says to run `network` first.
+
 ## Map
 
 ```sh
 uv run cfm draw
 ```
 
-This reads every table in `data/build/` and writes `data/out/map.svg`: the
-base map with one thin line per route, at true size. Coaches are dashed. The
-colours only tell neighbouring routes apart.
+This reads the tables of `base`, `streets`, `timetable` and `paths` and writes
+`data/out/map.svg`: the base map with one thin line per route, at true size.
+Coaches are dashed. The colours only tell neighbouring routes apart.
 
 ## Proof sheet
 

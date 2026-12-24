@@ -1,13 +1,13 @@
 """The week of the timetable that the map shows."""
 from collections.abc import Hashable
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
-from typing import Final
+from typing import Any, Final
 
 from holidays import country_holidays
 
-from cfm.config import read_toml
+from cfm.config import ConfigError, read_toml
 from cfm.timetable import Timetable
 
 type Spans = tuple[tuple[date, date], ...]  # first and last days, included
@@ -67,8 +67,20 @@ def load_terms(*, path: Path) -> Terms:
     -------
     Terms
         The terms.
+
+    Raises
+    ------
+    ConfigError
+        If either is missing or is not a list of pairs of days.
     """
     tables = read_toml(path=path)
+    problems = [
+        f'{key} is not a list of [first day, last day]'
+        for key in ('terms', 'breaks')
+        if not _are_spans(value=tables.get(key))
+    ]
+    if problems:
+        raise ConfigError(f'{path}: {", ".join(problems)}')
     return Terms(
         terms=tuple((first, last) for first, last in tables['terms']),
         breaks=tuple((first, last) for first, last in tables['breaks']),
@@ -235,3 +247,28 @@ def _local_trips(
     ].itertuples(index=False, name=None):
         found.setdefault(f'{operator}:{route}', set()).add(tuple(trip))
     return found
+
+
+def _are_spans(*, value: Any) -> bool:
+    """Decide if a value is a list of first and last days.
+
+    Parameters
+    ----------
+    value : Any
+        The value.
+
+    Returns
+    -------
+    bool
+        True when each item is a pair of dates without a time, and for an
+        empty list.
+    """
+    return isinstance(value, list) and all(
+        isinstance(span, list)
+        and len(span) == 2
+        and all(
+            isinstance(day, date) and not isinstance(day, datetime)
+            for day in span
+        )
+        for span in value
+    )

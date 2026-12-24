@@ -38,7 +38,7 @@ def build_patterns(*, timetable: Timetable, monday: date) -> pd.DataFrame:
         Trips of a pattern that leave at the same time are one trip.
     """
     key = list(PATTERN_KEY)
-    trips = _week_trips(timetable=timetable, monday=monday)
+    trips = week_trips(timetable=timetable, monday=monday)
     shapes = trips.drop_duplicates('trip_id').groupby(
         key, as_index=False,
     ).agg(shape_id=('shape_id', _commonest_shape))
@@ -51,7 +51,7 @@ def build_patterns(*, timetable: Timetable, monday: date) -> pd.DataFrame:
     patterns = counts.merge(shapes, on=key, validate='one_to_one')
     return patterns.assign(
         pattern_id=[
-            _pattern_id(
+            pattern_id(
                 operator=operator,
                 route=route,
                 direction=direction,
@@ -64,7 +64,7 @@ def build_patterns(*, timetable: Timetable, monday: date) -> pd.DataFrame:
     ).sort_values(key, ignore_index=True)[list(PATTERN_COLUMNS)]
 
 
-def _week_trips(*, timetable: Timetable, monday: date) -> pd.DataFrame:
+def week_trips(*, timetable: Timetable, monday: date) -> pd.DataFrame:
     """List the trips of each day of a week.
 
     Parameters
@@ -111,7 +111,7 @@ def _commonest_shape(shapes: pd.Series) -> str:
     return next(iter(shapes[shapes.ne('')].mode()), '')
 
 
-def _pattern_id(
+def pattern_id(
     *, operator: str, route: str, direction: str, stops: Sequence[str],
 ) -> str:
     """Name a pattern by what it is, whatever ids the feed uses.

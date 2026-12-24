@@ -131,6 +131,28 @@ def load_tables(*, folder: Path) -> Tables:
     )
 
 
+def pattern_problems(
+    *, checks: pd.DataFrame, patterns: pd.DataFrame,
+) -> list[str]:
+    """Find if the paths are of other stop patterns.
+
+    Parameters
+    ----------
+    checks : pd.DataFrame
+        How well each path fits.
+    patterns : pd.DataFrame
+        The stop patterns.
+
+    Returns
+    -------
+    list[str]
+        One problem if they are. Empty when fine.
+    """
+    if set(checks['pattern_id']) != set(patterns['pattern_id']):
+        return ['the paths are of other stop patterns']
+    return []
+
+
 def table_problems(*, tables: Tables) -> list[str]:
     """Find where the paths do not belong to the other tables.
 
@@ -145,12 +167,37 @@ def table_problems(*, tables: Tables) -> list[str]:
         One problem if the paths are of other stop patterns, and one if they
         use streets that are not there. Empty when fine.
     """
-    problems = []
-    if set(tables.checks['pattern_id']) != set(tables.patterns['pattern_id']):
-        problems.append('the paths are of other stop patterns')
+    problems = pattern_problems(
+        checks=tables.checks, patterns=tables.patterns,
+    )
     if not tables.steps['edge_id'].isin(tables.streets['edge_id']).all():
         problems.append('the paths use streets that are not in the table')
     return problems
+
+
+def load_drawable(*, folder: Path) -> Tables:
+    """Load the tables to draw from.
+
+    Parameters
+    ----------
+    folder : Path
+        The build folder.
+
+    Returns
+    -------
+    Tables
+        The tables.
+
+    Raises
+    ------
+    TableError
+        If the paths were fitted to other tables.
+    """
+    tables = load_tables(folder=folder)
+    problems = table_problems(tables=tables)
+    if problems:
+        raise TableError(f'{", ".join(problems)}; run cfm paths')
+    return tables
 
 
 def route_lines(
@@ -217,9 +264,9 @@ def step_spans(
     Returns
     -------
     pd.DataFrame
-        ``pattern_id``, ``run``, ``edge_id``, ``forward``, and ``start`` and
-        ``stop`` in metres along the edge, in order of travel. The edge that
-        two legs share is there once.
+        ``pattern_id``, ``run``, ``leg``, ``edge_id``, ``forward``, and
+        ``start`` and ``stop`` in metres along the edge, in order of travel.
+        The edge that two legs share is there once, with the first of them.
     """
     run = ['pattern_id', 'run']
     ends = calls.sort_values([*run, 'seq']).groupby(run)['offset']
@@ -233,7 +280,7 @@ def step_spans(
     length = walk['edge_id'].map(lengths).astype(float)
     start = walk['first'].where(~walk.duplicated(run), 0)
     stop = walk['last'].where(~walk.duplicated(run, keep='last'), length)
-    return walk[[*run, 'edge_id', 'forward']].assign(
+    return walk[[*run, 'leg', 'edge_id', 'forward']].assign(
         start=start.where(walk['forward'], length - stop),
         stop=stop.where(walk['forward'], length - start),
     )
@@ -289,6 +336,45 @@ def draw_base(
     _draw_places(parent=parent, sheet=sheet, places=places)
 
 
+def draw_page(
+    *, sheet: Sheet, base: gpd.GeoDataFrame, places: gpd.GeoDataFrame,
+) -> tuple[Element, Element]:
+    """Start a drawing with the base map and the credit.
+
+    Parameters
+    ----------
+    sheet : Sheet
+        The sheet.
+    base : gpd.GeoDataFrame
+        Layers of the base map.
+    places : gpd.GeoDataFrame
+        The places to name.
+
+    Returns
+    -------
+    tuple[Element, Element]
+        The root of the SVG, whose unit is 1 mm, and the group to draw
+        into, which is cut at the frame.
+    """
+    root = Element('svg', {
+        'xmlns': 'http://www.w3.org/2000/svg',
+        'width': f'{sheet.width}mm',
+        'height': f'{sheet.height}mm',
+        'viewBox': f'0 0 {sheet.width} {sheet.height}',
+        'font-family': FONT,
+    })
+    clip = add(add(root, 'defs'), 'clipPath', id='frame')
+    _frame_rect(parent=clip, sheet=sheet)
+    content = add(root, 'g', clip_path='url(#frame)')
+    draw_base(parent=content, sheet=sheet, base=base, places=places)
+    left, _, _, bottom = sheet.frame
+    add(
+        root, 'text', CREDIT, x=left, y=bottom + CREDIT_DROP,
+        font_size=NAME_SIZE, fill=INK,
+    )
+    return root, content
+
+
 def draw_map(*, sheet: Sheet, tables: Tables) -> Element:
     """Draw the base map with a thin line for every route.
 
@@ -304,18 +390,8 @@ def draw_map(*, sheet: Sheet, tables: Tables) -> Element:
     Element
         The root of the SVG, whose unit is 1 mm.
     """
-    root = Element('svg', {
-        'xmlns': 'http://www.w3.org/2000/svg',
-        'width': f'{sheet.width}mm',
-        'height': f'{sheet.height}mm',
-        'viewBox': f'0 0 {sheet.width} {sheet.height}',
-        'font-family': FONT,
-    })
-    clip = add(add(root, 'defs'), 'clipPath', id='frame')
-    _frame_rect(parent=clip, sheet=sheet)
-    content = add(root, 'g', clip_path='url(#frame)')
-    draw_base(
-        parent=content, sheet=sheet, base=tables.base, places=tables.places,
+    root, content = draw_page(
+        sheet=sheet, base=tables.base, places=tables.places,
     )
     routes = route_lines(
         steps=tables.steps,
@@ -324,11 +400,6 @@ def draw_map(*, sheet: Sheet, tables: Tables) -> Element:
         streets=tables.streets,
     )
     _draw_routes(parent=content, sheet=sheet, routes=routes)
-    left, _, _, bottom = sheet.frame
-    add(
-        root, 'text', CREDIT, x=left, y=bottom + CREDIT_DROP,
-        font_size=NAME_SIZE, fill=INK,
-    )
     return root
 
 

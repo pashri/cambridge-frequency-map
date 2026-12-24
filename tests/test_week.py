@@ -8,6 +8,7 @@ from typing import Final
 import pandas as pd
 import pytest
 
+from cfm.config import ConfigError
 from cfm.gtfs import Calendar
 from cfm.timetable import Timetable
 from cfm.week import Terms, WeekError, load_terms, pick_week, week_problems
@@ -66,6 +67,28 @@ def with_extra_trip(
             changes=pd.concat([timetable.calendar.changes, change]),
         ),
     )
+
+
+@pytest.mark.parametrize(('text', 'problem'), [
+    ('', 'terms is not'),
+    ('term = []\nbreaks = []', 'terms is not'),
+    ('terms = 3\nbreaks = []', 'terms is not'),
+    ('terms = [[2026-09-01]]\nbreaks = []', 'terms is not'),
+    ('terms = []\nbreaks = [["2026-10-26", "2026-10-30"]]', 'breaks is not'),
+    (
+        'terms = [[2026-09-01T00:00:00, 2026-12-18T00:00:00]]\nbreaks = []',
+        'terms is not',
+    ),
+])
+def test_load_terms_wrong_shape(
+    tmp_path: Path, text: str, problem: str,
+) -> None:
+    """Terms that are not pairs of days are refused with the path."""
+    path = tmp_path / 'terms.toml'
+    path.write_text(text, encoding='utf-8')
+    with pytest.raises(ConfigError) as caught:
+        load_terms(path=path)
+    assert str(caught.value).startswith(f'{path}: {problem}')
 
 
 @pytest.mark.parametrize(

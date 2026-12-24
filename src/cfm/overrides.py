@@ -79,7 +79,7 @@ def load_overrides(*, path: Path) -> list[Via]:
     """
     tables = read_toml(path=path)
     entries = tables.get('via', [])
-    if not _are_tables(value=entries):
+    if not are_tables(value=entries):
         raise OverrideError(f'{path}: via is not a list of [[via]] tables')
     problems = [f'unknown {key}' for key in sorted(tables.keys() - {'via'})]
     for number, entry in enumerate(entries, start=1):
@@ -144,7 +144,7 @@ def override_problems(
     ]
 
 
-def _are_tables(*, value: Any) -> bool:
+def are_tables(*, value: Any) -> bool:
     """Decide if a value is a list of tables.
 
     Parameters
@@ -159,6 +159,30 @@ def _are_tables(*, value: Any) -> bool:
     """
     return isinstance(value, list) and all(
         isinstance(item, dict) for item in value
+    )
+
+
+def are_points(*, value: Any) -> bool:
+    """Decide if a value is a list of one or more points.
+
+    Parameters
+    ----------
+    value : Any
+        The value.
+
+    Returns
+    -------
+    bool
+        True when each item is a pair of numbers.
+    """
+    return isinstance(value, list) and bool(value) and all(
+        isinstance(point, list)
+        and len(point) == 2
+        and all(
+            type(number) in (int, float) and math.isfinite(number)
+            for number in point
+        )
+        for point in value
     )
 
 
@@ -203,32 +227,8 @@ def _value_problems(*, entry: Mapping[str, Any], name: str) -> list[str]:
         for key in TEXT_KEYS
         if key in entry and not isinstance(entry[key], str)
     ]
-    if 'points' in entry and not _are_points(value=entry['points']):
+    if 'points' in entry and not are_points(value=entry['points']):
         problems.append(
             f'{name} points is not a list of [easting, northing]',
         )
     return problems
-
-
-def _are_points(*, value: Any) -> bool:
-    """Decide if a value is a list of one or more points.
-
-    Parameters
-    ----------
-    value : Any
-        The value.
-
-    Returns
-    -------
-    bool
-        True when each item is a pair of numbers.
-    """
-    return isinstance(value, list) and bool(value) and all(
-        isinstance(point, list)
-        and len(point) == 2
-        and all(
-            type(number) in (int, float) and math.isfinite(number)
-            for number in point
-        )
-        for point in value
-    )

@@ -203,7 +203,7 @@ def leg_pieces(*, pattern_id: str, tables: Tables) -> gpd.GeoDataFrame:
         steps=steps.assign(pattern_id=steps['run'], run=steps['leg'], leg=0),
         calls=ends.assign(pattern_id=ends['run'], run=ends['leg']),
         lengths=streets.length,
-    ).rename(columns={'pattern_id': 'run', 'run': 'leg'})
+    ).drop(columns='leg').rename(columns={'pattern_id': 'run', 'run': 'leg'})
     spans = spans[spans['stop'].gt(spans['start'])]
     checked = tables.checks['pattern_id'].eq(pattern_id)
     strays = tables.checks.loc[checked, 'strays'].explode()
