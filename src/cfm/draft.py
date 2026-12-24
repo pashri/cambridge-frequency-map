@@ -7,9 +7,12 @@ import networkx as nx
 import numpy as np
 import shapely
 from numpy.typing import NDArray
+from scipy.ndimage import gaussian_filter1d
 from shapely import LineString
 
 FADE: Final[float] = 60  # metres over which a street follows its node
+SMOOTH_STEP: Final[float] = 4  # metres
+SMOOTH_REACH: Final[int] = 4  # standard deviations
 
 type Line = NDArray[np.float64]  # one row per point, in metres
 type Edge = tuple[int, int, int]  # start, end and key
@@ -146,7 +149,41 @@ def spaced(*, line: Line, count: int) -> Line:
     return placed
 
 
-def _moved(*, line: Line, start: Line, end: Line) -> Line:
+def smoothed(*, line: Line, smooth: float) -> Line:
+    """Round the corners of a line.
+
+    Parameters
+    ----------
+    line : Line
+        The line.
+    smooth : float
+        Standard deviation of the smoothing in metres.
+
+    Returns
+    -------
+    Line
+        The line, with points a few metres apart and the same ends.
+    """
+    count = max(round(line_length(line=line) / SMOOTH_STEP), 1)
+    placed = spaced(line=line, count=count)
+    spread = smooth / SMOOTH_STEP
+    pad = int(np.ceil(SMOOTH_REACH * spread)) + 1
+    longer = np.pad(
+        placed,
+        pad_width=((pad, pad), (0, 0)),
+        mode='reflect',
+        reflect_type='odd',
+    )
+    rounded = gaussian_filter1d(
+        longer, sigma=spread, axis=0, truncate=SMOOTH_REACH,
+    )[pad:-pad]
+    rounded[[0, -1]] = line[[0, -1]]
+    return rounded
+
+
+def moved_ends(
+    *, line: Line, start: Line, end: Line, fade: float = FADE,
+) -> Line:
     """Move the ends of a line, and less and less of what follows them.
 
     Parameters
@@ -157,6 +194,9 @@ def _moved(*, line: Line, start: Line, end: Line) -> Line:
         Where it should start.
     end : Line
         Where it should end.
+    fade : float
+        Metres from each end over which the line moves. A shorter line
+        moves all along.
 
     Returns
     -------
@@ -164,7 +204,7 @@ def _moved(*, line: Line, start: Line, end: Line) -> Line:
         The line between the new ends.
     """
     along = distances_along(line=line)
-    fade = min(FADE, along[-1])
+    fade = min(fade, along[-1])
     near_start = (1 - along / fade).clip(min=0)[:, None]
     near_end = (1 - (along[-1] - along) / fade).clip(min=0)[:, None]
     moved = (
@@ -211,7 +251,7 @@ def merge_nodes(
         start, end = (kept if node in nodes else node for node in ends)
         if start == end and line_length(line=line) < shortest:
             continue
-        graph.add_edge(start, end, xy=_moved(
+        graph.add_edge(start, end, xy=moved_ends(
             line=line,
             start=graph.nodes[start]['xy'],
             end=graph.nodes[end]['xy'],

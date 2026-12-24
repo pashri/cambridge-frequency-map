@@ -161,6 +161,17 @@ def test_load_settings_array_of_tables(tmp_path: Path) -> None:
             'band = [15, 10]',
             'lines.band is not two rising hours from 0',
         ),
+        ('gap = 0.2 ', '# ', 'missing lines.gap'),
+        ('gap = 0.2 ', 'gap = -1 ', 'lines.gap is not a number from 0'),
+        ('gap = 0.2 ', 'gap = "a" ', 'lines.gap is not a number from 0'),
+        ('gap = 0.2 ', 'gap = true ', 'lines.gap is not a number from 0'),
+        ('cap = 5.0', 'cap = 0', 'lines.cap is not a number above 0'),
+        ('cap = 5.0', 'cap = [5]', 'lines.cap is not a number above 0'),
+        ('hard = 6.5', 'hard = nan', 'lines.hard is not a number above 0'),
+        ('hard = 6.5', 'hard = 4.9', 'lines.hard is under lines.cap'),
+        ('flip = 250', '# ', 'missing lines.flip'),
+        ('flip = 250', 'flip = -1', 'lines.flip is not a number from 0'),
+        ('flip = 250', 'flip = inf', 'lines.flip is not a number from 0'),
         (
             'centre = [544700, 257700, 546100, 259300]',
             'centre = [544700, 257700, 546100]',
@@ -181,3 +192,14 @@ def test_load_settings_wrong_line_or_inset(
     with pytest.raises(SettingsError) as error:
         load_settings(path=copy)
     assert str(error.value) == f'{copy}: {problem}'
+
+
+def test_load_settings_lines_at_their_limits(tmp_path: Path) -> None:
+    """No gap, and a hard limit that is the cap, are fine."""
+    copy = _changed_copy(folder=tmp_path, old='gap = 0.2 ', new='gap = 0 ')
+    copy.write_text(
+        copy.read_text(encoding='utf-8').replace('hard = 6.5', 'hard = 5.0'),
+        encoding='utf-8',
+    )
+    lines = load_settings(path=copy).lines
+    assert (lines.gap, lines.hard) == (0, lines.cap)

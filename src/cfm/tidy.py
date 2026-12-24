@@ -6,7 +6,6 @@ import geopandas as gpd
 import networkx as nx
 import numpy as np
 import shapely
-from scipy.ndimage import gaussian_filter1d
 from shapely import LineString, Point
 from shapely.ops import substring
 
@@ -20,7 +19,7 @@ from cfm.draft import (
     edges_at,
     line_length,
     merge_nodes,
-    spaced,
+    smoothed,
     street_lines,
 )
 from cfm.loops import join_nodes, lost_keeps, shrink_loops
@@ -45,8 +44,6 @@ END_REACH: Final[float] = 60  # metres from a route point to its street
 END_ROOM: Final[float] = 60  # metres from a route point to a node
 HUB_END_ROOM: Final[float] = 130  # metres, to a shrunk loop or a join
 
-SMOOTH_STEP: Final[float] = 4  # metres
-SMOOTH_REACH: Final[int] = 4  # standard deviations
 
 
 def route_points(*, pieces: Sequence[Piece]) -> list[Point]:
@@ -358,38 +355,6 @@ def _split(*, graph: nx.MultiDiGraph, edge: Edge, along: float) -> None:
     graph.add_edge(node, end, xy=after)
 
 
-def _smoothed(*, line: Line, smooth: float) -> Line:
-    """Round the corners of a line.
-
-    Parameters
-    ----------
-    line : Line
-        The line.
-    smooth : float
-        Standard deviation of the smoothing in metres.
-
-    Returns
-    -------
-    Line
-        The line, with points a few metres apart and the same ends.
-    """
-    count = max(round(line_length(line=line) / SMOOTH_STEP), 1)
-    placed = spaced(line=line, count=count)
-    spread = smooth / SMOOTH_STEP
-    pad = int(np.ceil(SMOOTH_REACH * spread)) + 1
-    longer = np.pad(
-        placed,
-        pad_width=((pad, pad), (0, 0)),
-        mode='reflect',
-        reflect_type='odd',
-    )
-    rounded = gaussian_filter1d(
-        longer, sigma=spread, axis=0, truncate=SMOOTH_REACH,
-    )[pad:-pad]
-    rounded[[0, -1]] = line[[0, -1]]
-    return rounded
-
-
 def _numbered(*, graph: nx.MultiDiGraph, smooth: float) -> Network:
     """Number the nodes and streets, and smooth the lines.
 
@@ -414,11 +379,11 @@ def _numbered(*, graph: nx.MultiDiGraph, smooth: float) -> Network:
     streets = []
     for (start, end, _), line in street_lines(graph=graph).items():
         ends = numbers[start], numbers[end]
-        smoothed = _smoothed(line=line, smooth=smooth)
+        rounded = smoothed(line=line, smooth=smooth)
         streets.append(
-            (*ends, smoothed)
+            (*ends, rounded)
             if ends[0] <= ends[1]
-            else (*ends[::-1], smoothed[::-1]),
+            else (*ends[::-1], rounded[::-1]),
         )
     streets.sort(key=lambda street: (*street[:2], *street[2][1]))
     return Network(

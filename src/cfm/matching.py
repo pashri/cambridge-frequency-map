@@ -621,7 +621,8 @@ def _trimmed(*, ways: Ways, passes: Sequence[Pass]) -> list[Pass]:
     -------
     list[Pass]
         The stretches that stay, at least one. When all of them are of no
-        length along the path, the longest stretch stays instead.
+        length along the path, the longest stretch stays instead. One that
+        stays alone reaches from the first sample of the path to its last.
     """
     kept = list(passes)
     for end in (0, -1):
@@ -629,8 +630,10 @@ def _trimmed(*, ways: Ways, passes: Sequence[Pass]) -> list[Pass]:
             del kept[end]
     longest = max(passes, key=_covered)
     if _covered(longest) and not any(map(_covered, kept)):
-        return [longest]
-    return kept
+        kept = [longest]
+    if len(kept) > 1:
+        return kept
+    return [kept[0]._replace(first=passes[0].first, last=passes[-1].last)]
 
 
 def _covered(stretch: Pass) -> float:

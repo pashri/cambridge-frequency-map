@@ -286,7 +286,7 @@ def test_match_line_covers_little_of_both_end_streets(
     found, = visits_of(network=network, places=[(start, 0), (stop, 0)])
     assert found.street in streets
     assert found.forward == (start < stop)
-    assert found.end - found.begin == pytest.approx(140, abs=20)
+    assert (found.begin, found.end) == (0, abs(stop - start))
 
 
 @pytest.mark.parametrize(
@@ -307,6 +307,24 @@ def test_match_line_away_from_the_street(
 ) -> None:
     """A long way back is followed, and a swing to the side is not."""
     assert ways_of(visits=visits_of(network=row, places=places)) == ways
+
+
+def test_match_line_one_sample_on_each_street(
+    make_network: Callable[..., Network],
+) -> None:
+    """A visit that is the only one left spans the whole path."""
+    network = make_network(
+        nodes={0: (0, 0), 1: (60.4, 0), 2: (82.9, 0), 3: (139, 0)},
+        streets={0: (0, 1), 1: (1, 2), 2: (2, 3)},
+    )
+
+    visits = visits_of(
+        network=network, places=[(53.1, 0), (96.2, 0)], begin=100,
+    )
+
+    assert ways_of(visits=visits) == [(1, True)]
+    assert visits[0].begin == 100
+    assert visits[0].end == pytest.approx(143.1)
 
 
 def test_match_line_ends_in_a_short_dip(row: Network) -> None:

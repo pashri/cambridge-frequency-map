@@ -461,7 +461,40 @@ def _line_problems(*, lines: Mapping[str, Any]) -> list[str]:
             )
             if not fine
         ),
+        *_bundle_problems(lines=lines),
     ]
+
+
+def _bundle_problems(*, lines: Mapping[str, Any]) -> list[str]:
+    """Find wrong values among the limits of the bundles.
+
+    Parameters
+    ----------
+    lines : Mapping[str, Any]
+        The table of the lines, with every key.
+
+    Returns
+    -------
+    list[str]
+        One problem for each wrong value, empty when fine.
+    """
+    problems = [
+        *(
+            f'lines.{key} is not a number from 0'
+            for key in ('gap', 'flip')
+            if not _are_numbers(value=[lines[key]], count=1)
+            or lines[key] < 0
+        ),
+        *(
+            f'lines.{key} is not a number above 0'
+            for key in ('cap', 'hard')
+            if not _are_numbers(value=[lines[key]], count=1)
+            or lines[key] <= 0
+        ),
+    ]
+    if not problems and lines['hard'] < lines['cap']:
+        return ['lines.hard is under lines.cap']
+    return problems
 
 
 def _class_problems(*, name: str, values: Any) -> list[str]:
