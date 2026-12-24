@@ -71,16 +71,21 @@ def test_load_overrides(tmp_path: Path) -> None:
     assert load_overrides(path=path) == [VIA]
 
 
-def test_load_overrides_example_is_a_comment() -> None:
-    """The file of the project loads, and so does its example."""
-    path = CONFIG / 'overrides.toml'
-    assert not load_overrides(path=path)
+def test_load_overrides_project_file() -> None:
+    """The file of the project loads, and corrects each leg once."""
+    vias = load_overrides(path=CONFIG / 'overrides.toml')
+    legs = {(via.operator, via.route, via.start, via.end) for via in vias}
+    assert len(legs) == len(vias)
 
 
 def test_load_overrides_example_works(tmp_path: Path) -> None:
     """The example is valid once it is uncommented."""
     text = (CONFIG / 'overrides.toml').read_text(encoding='utf-8')
-    lines = [line.removeprefix('# ') for line in text.splitlines()]
+    lines = [
+        line.removeprefix('# ')
+        for line in text.splitlines()
+        if line.startswith('# ')
+    ]
     example, = load_overrides(
         path=write(folder=tmp_path, text='\n'.join(lines)),
     )
@@ -91,6 +96,8 @@ def test_load_overrides_example_works(tmp_path: Path) -> None:
     (f'{ENTRY}shape_id = "9"\n', 'unknown via 1 shape_id'),
     (ENTRY + ENTRY.replace('note', 'notes'), 'missing via 2 note'),
     (ENTRY.replace('via', 'vias'), 'unknown vias'),
+    (ENTRY.replace('[[via]]', '[via]'), 'via is not a list'),
+    ('via = [1]', 'via is not a list'),
 ])
 def test_load_overrides_unknown_key(
     tmp_path: Path, text: str, problem: str,

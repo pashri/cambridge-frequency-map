@@ -6,18 +6,36 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
 from pathlib import Path
+from typing import Final
 
 import geopandas as gpd
 import pandas as pd
 
 from cfm.basemap import build_base, find_places
+from cfm.config import ConfigError
+from cfm.drawing import (
+    TableError,
+    Tables,
+    draw_map,
+    load_tables,
+    table_problems,
+    write_svg,
+)
 from cfm.osm import extract_time, read_extract
-from cfm.overrides import OverrideError, load_overrides, override_problems
-from cfm.paths import Fitter, PathSource, Pattern, check_table, path_tables
+from cfm.overrides import load_overrides, override_problems
+from cfm.paths import (
+    Fitter,
+    PathSource,
+    Pattern,
+    check_table,
+    path_tables,
+    unused_overrides,
+)
 from cfm.patterns import build_patterns
+from cfm.proof import write_proof
 from cfm.relations import Check, check_path, read_relations, run_edges
 from cfm.settings import Settings, load_settings
-from cfm.sheet import grown
+from cfm.sheet import grown, sheet_from
 from cfm.sources import SourceError, SourceName, adopt, fetch, latest
 from cfm.streets import build_streets, load_graph
 from cfm.timetable import Timetable, load_shapes, load_timetable
@@ -28,6 +46,18 @@ from cfm.week import (
     pick_week,
     week_problems,
 )
+
+TABLES: Final[dict[str, tuple[str, ...]]] = {  # files by command
+    'base': ('base.parquet', 'places.parquet'),
+    'streets': ('streets.parquet',),
+    'timetable': ('patterns.parquet', 'stops.parquet', 'week.json'),
+    'paths': ('steps.parquet', 'calls.parquet', 'checks.parquet'),
+}
+INPUTS: Final[dict[str, tuple[str, ...]]] = {  # commands to run before
+    'paths': ('streets', 'timetable'),
+    'draw': tuple(TABLES),
+    'proof': tuple(TABLES),
+}
 
 logger = logging.getLogger(__name__)
 
@@ -69,6 +99,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     args = _parser().parse_args(argv)
     store = args.data / 'sources'
+    problems = _input_problems(
+        build=args.data / 'build', command=args.command,
+    )
+    for problem in problems:
+        logger.error('%s: %s', args.command, problem)
+    if problems:
+        return 1
     try:
         match args.command:
             case 'fetch':
@@ -92,7 +129,18 @@ def main(argv: Sequence[str] | None = None) -> int:
                 )
             case 'paths':
                 _paths(data=args.data, config=args.config)
-    except (OverrideError, SourceError, WeekError) as error:
+            case 'draw':
+                _draw(data=args.data, config=args.config)
+            case 'proof':
+                _proof(data=args.data, config=args.config)
+            case 'build':
+                return _build(
+                    data=args.data,
+                    config=args.config,
+                    day=args.week,
+                    refresh=args.refresh,
+                )
+    except (ConfigError, SourceError, TableError, WeekError) as error:
         logger.error('%s', error)
         return 1
     return 0
@@ -134,14 +182,52 @@ def _parser() -> argparse.ArgumentParser:
     timing = commands.add_parser(
         'timetable', help='build the stop patterns of one week',
     )
-    timing.add_argument(
-        '--week',
-        type=date.fromisoformat,
-        metavar='YYYY-MM-DD',
-        help='any day of the week to use; the first normal one if left out',
-    )
     commands.add_parser('paths', help='fit every route to the streets')
+    commands.add_parser('draw', help='draw the map')
+    commands.add_parser(
+        'proof', help='write a page to check guessed and disputed routes',
+    )
+    building = commands.add_parser(
+        'build', help='run every command from base to proof',
+    )
+    building.add_argument(
+        '--refresh', action='store_true', help='download the sources first',
+    )
+    for command in (timing, building):
+        command.add_argument(
+            '--week',
+            type=date.fromisoformat,
+            metavar='YYYY-MM-DD',
+            help='any day of the week to use; '
+            'the first normal one if left out',
+        )
     return parser
+
+
+def _input_problems(*, build: Path, command: str) -> list[str]:
+    """Find the tables that a command needs and that are not there.
+
+    Parameters
+    ----------
+    build : Path
+        Folder of the tables.
+    command : str
+        The command.
+
+    Returns
+    -------
+    list[str]
+        One problem per command to run first, empty when fine.
+    """
+    missing = {
+        name: [file for file in TABLES[name] if not (build / file).is_file()]
+        for name in INPUTS.get(command, ())
+    }
+    return [
+        f'no {", ".join(files)}; run cfm {name}'
+        for name, files in missing.items()
+        if files
+    ]
 
 
 def _fetch(*, store: Path, names: Sequence[SourceName]) -> int:
@@ -286,12 +372,51 @@ def _timetable(*, data: Path, config: Path, day: date | None) -> None:
         A day of the week to use, or None to find the first normal week.
     """
     job = _prepare(data=data, config=config, names=list(SourceName))
+    timetable, monday = _load_week(job=job, config=config, day=day)
+    _write_week(job=job, timetable=timetable, monday=monday)
+
+
+def _load_week(
+    *, job: Job, config: Path, day: date | None,
+) -> tuple[Timetable, date]:
+    """Load the timetable and choose its week.
+
+    Parameters
+    ----------
+    job : Job
+        The settings and the sources.
+    config : Path
+        Folder with the school terms.
+    day : date | None
+        A day of the week to use, or None to find the first normal week.
+
+    Returns
+    -------
+    tuple[Timetable, date]
+        The timetable and the Monday.
+    """
     timetable = load_timetable(
         buses=job.sources[SourceName.BUSES],
         naptan=job.sources[SourceName.NAPTAN],
         extent=job.settings.sheet.extent,
     )
-    monday = _choose_week(timetable=timetable, config=config, day=day)
+    return timetable, _choose_week(
+        timetable=timetable, config=config, day=day,
+    )
+
+
+def _write_week(*, job: Job, timetable: Timetable, monday: date) -> None:
+    """Write the stop patterns of a week, its stops and its versions.
+
+    Parameters
+    ----------
+    job : Job
+        The sources, and the folder to write to.
+    timetable : Timetable
+        The timetable.
+    monday : date
+        First day of the week.
+    """
     patterns = build_patterns(timetable=timetable, monday=monday)
     week = {
         'monday': monday.isoformat(),
@@ -382,12 +507,17 @@ def _paths(*, data: Path, config: Path) -> None:
         settings=job.settings,
     )
     rows = patterns.assign(stops=patterns['stops'].map(tuple))
-    paths = [
-        fitter.fit(pattern=Pattern(*row))
+    routes = [
+        Pattern(*row)
         for row in rows[list(Pattern._fields)].itertuples(
             index=False, name=None,
         )
     ]
+    paths = [fitter.fit(pattern=pattern) for pattern in routes]
+    for problem in unused_overrides(
+        overrides=overrides, patterns=routes, paths=paths,
+    ):
+        logger.warning('%s', problem)
     steps, calls = path_tables(paths=paths, graph=fitter.graph)
     steps.to_parquet(job.build / 'steps.parquet')
     calls.to_parquet(job.build / 'calls.parquet')
@@ -442,3 +572,109 @@ def _checks(
             index=False, name=None,
         )
     ]
+
+
+def _load_drawable(*, data: Path) -> Tables:
+    """Load the tables to draw from.
+
+    Parameters
+    ----------
+    data : Path
+        Folder with the tables in its ``build`` folder.
+
+    Returns
+    -------
+    Tables
+        The tables.
+
+    Raises
+    ------
+    TableError
+        If the paths were fitted to other tables.
+    """
+    tables = load_tables(folder=data / 'build')
+    problems = table_problems(tables=tables)
+    if problems:
+        raise TableError(f'{", ".join(problems)}; run cfm paths')
+    return tables
+
+
+def _draw(*, data: Path, config: Path) -> None:
+    """Draw the map from the tables of the build commands.
+
+    Parameters
+    ----------
+    data : Path
+        Folder with the tables in its ``build`` folder. The map goes in its
+        ``out`` folder.
+    config : Path
+        Folder of the map's settings.
+    """
+    settings = load_settings(path=config / 'map.toml')
+    root = draw_map(
+        sheet=sheet_from(settings=settings),
+        tables=_load_drawable(data=data),
+    )
+    path = data / 'out' / 'map.svg'
+    write_svg(root=root, path=path)
+    logger.info('draw: wrote %s', path)
+
+
+def _proof(*, data: Path, config: Path) -> None:
+    """Write the page of guessed and disputed routes.
+
+    Parameters
+    ----------
+    data : Path
+        Folder with the tables in its ``build`` folder. The page goes in its
+        ``out/proof`` folder.
+    config : Path
+        Folder of the map's settings.
+    """
+    folder = data / 'out' / 'proof'
+    count = write_proof(
+        tables=_load_drawable(data=data),
+        extent=load_settings(path=config / 'map.toml').sheet.extent,
+        folder=folder,
+    )
+    logger.info('proof: %d routes in %s', count, folder / 'index.html')
+
+
+def _build(
+    *, data: Path, config: Path, day: date | None, refresh: bool,
+) -> int:
+    """Run every stage, once the config and the week are known to be good.
+
+    Parameters
+    ----------
+    data : Path
+        Folder with the sources. The tables go in its ``build`` folder, and
+        the map and the page in its ``out`` folder.
+    config : Path
+        Folder of the map's settings.
+    day : date | None
+        A day of the week to use, or None to find the first normal week.
+    refresh : bool
+        Whether to download the sources first.
+
+    Returns
+    -------
+    int
+        1 when a source has no copy at all after a download, and 0
+        otherwise.
+    """
+    load_settings(path=config / 'map.toml')
+    load_terms(path=config / 'terms.toml')
+    load_overrides(path=config / 'overrides.toml')
+    names = list(SourceName)
+    if refresh and _fetch(store=data / 'sources', names=names):
+        return 1
+    job = _prepare(data=data, config=config, names=names)
+    timetable, monday = _load_week(job=job, config=config, day=day)
+    _base(data=data, config=config)
+    _streets(data=data, config=config)
+    _write_week(job=job, timetable=timetable, monday=monday)
+    _paths(data=data, config=config)
+    _draw(data=data, config=config)
+    _proof(data=data, config=config)
+    return 0

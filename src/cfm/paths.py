@@ -728,6 +728,57 @@ class Fitter:
         return float(away.sum() / lengths.sum())
 
 
+def unused_overrides(
+    *,
+    overrides: Sequence[Via],
+    patterns: Sequence[Pattern],
+    paths: Sequence[RoutePath],
+) -> list[str]:
+    """Find overrides that a path could not follow or that no path reaches.
+
+    Parameters
+    ----------
+    overrides : Sequence[Via]
+        The overrides.
+    patterns : Sequence[Pattern]
+        The stop patterns.
+    paths : Sequence[RoutePath]
+        The path of each, in the same order.
+
+    Returns
+    -------
+    list[str]
+        Each problem once, empty when fine. An override of a leg that is in
+        no pattern is left out.
+    """
+    served = {
+        (pattern.operator, pattern.route, *leg)
+        for pattern in patterns
+        for leg in pairwise(pattern.stops)
+    }
+    fitted = {
+        (pattern.operator, pattern.route, *leg)
+        for pattern, path in zip(patterns, paths, strict=True)
+        for run in path.runs
+        for leg in pairwise(run.stops)
+    }
+    return list(dict.fromkeys([
+        *(
+            problem
+            for path in paths
+            for problem in path.problems
+            if problem.startswith('override ')
+        ),
+        *(
+            f'override {via.name}: not used, as the leg is off the map or '
+            'has no way through'
+            for via in overrides
+            if (via.operator, via.route, via.start, via.end)
+            in served - fitted
+        ),
+    ]))
+
+
 def path_tables(
     *, paths: Sequence[RoutePath], graph: Graph,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:

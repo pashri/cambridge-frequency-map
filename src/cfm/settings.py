@@ -1,14 +1,15 @@
 """Settings of the map, read from a TOML file."""
-import tomllib
 from collections.abc import Mapping
 from dataclasses import dataclass, fields
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
+
+from cfm.config import ConfigError, read_toml
 
 type Box = tuple[float, float, float, float]  # west, south, east, north
 
 
-class SettingsError(ValueError):
+class SettingsError(ConfigError):
     """A settings file has a missing or unknown key."""
 
 
@@ -215,10 +216,18 @@ def load_settings(*, path: Path) -> Settings:
     SettingsError
         If a key is missing or unknown.
     """
-    tables = tomllib.loads(path.read_text(encoding='utf-8'))
-    problems = _key_problems(kind=Settings, table=tables, prefix='')
+    tables = read_toml(path=path)
+    problems = _key_problems(kind=Settings, table=tables, prefix='') or [
+        problem
+        for group in fields(Settings)
+        for problem in _key_problems(
+            kind=cast(type[Any], group.type),
+            table=tables[group.name],
+            prefix=f'{group.name}.',
+        )
+    ]
     if problems:
-        raise SettingsError(', '.join(problems))
+        raise SettingsError(f'{path}: {", ".join(problems)}')
     return Settings(
         sheet=_group(kind=SheetSettings, name='sheet', tables=tables),
         base=_group(kind=BaseSettings, name='base', tables=tables),
@@ -245,20 +254,11 @@ def _group[T](*, kind: type[T], name: str, tables: Mapping[str, Any]) -> T:
     -------
     T
         The group, with arrays as tuples.
-
-    Raises
-    ------
-    SettingsError
-        If a key is missing or unknown.
     """
-    table = tables[name]
-    problems = _key_problems(kind=kind, table=table, prefix=f'{name}.')
-    if problems:
-        raise SettingsError(', '.join(problems))
     return kind(
         **{
             key: tuple(value) if isinstance(value, list) else value
-            for key, value in table.items()
+            for key, value in tables[name].items()
         },
     )
 

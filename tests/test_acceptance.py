@@ -1,0 +1,223 @@
+"""Check of a whole build from the downloads of 2026-12-23."""
+from pathlib import Path
+from typing import Final
+
+import geopandas as gpd
+import pandas as pd
+import pytest
+import shapely
+
+from cfm.cli import main
+from cfm.drawing import Tables, load_tables
+from cfm.overrides import load_overrides
+from cfm.paths import Fitter, PathSource, Pattern, path_tables
+from cfm.relations import run_edges
+from cfm.settings import Box, Settings
+from cfm.sheet import grown
+from cfm.streets import load_graph
+
+ROOT: Final[Path] = Path(__file__).parents[1]
+SOURCE_FILES: Final[tuple[str, ...]] = (
+    'osm/2026-12-23.osm.pbf',
+    'buses/2026-12-23.zip',
+    'naptan/2026-12-23.csv',
+)
+LEAST_AGREEMENT: Final[float] = 0.95  # share of a path
+
+
+@pytest.fixture(scope='module')
+def _built(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """Run the build command on the downloads.
+
+    Parameters
+    ----------
+    tmp_path_factory : pytest.TempPathFactory
+        Where the build goes.
+
+    Returns
+    -------
+    Path
+        Folder of the tables.
+    """
+    stored = ROOT / 'data' / 'sources'
+    absent = [name for name in SOURCE_FILES if not (stored / name).is_file()]
+    if absent:
+        pytest.skip(f'not in {stored}: {", ".join(absent)}')
+    data = tmp_path_factory.mktemp('data')
+    for name in SOURCE_FILES:
+        link = data / 'sources' / name
+        link.parent.mkdir(parents=True)
+        link.symlink_to(stored / name)
+    assert main([
+        '--data', str(data), '--config', str(ROOT / 'config'), 'build',
+    ]) == 0
+    return data / 'build'
+
+
+@pytest.fixture(scope='module')
+def built_tables(_built: Path) -> Tables:
+    """Return the tables of the build.
+
+    Parameters
+    ----------
+    _built : Path
+        Folder of the tables.
+
+    Returns
+    -------
+    Tables
+        The tables.
+    """
+    return load_tables(folder=_built)
+
+
+@pytest.fixture(scope='module')
+def free_edges(
+    _built: Path, built_tables: Tables, map_settings: Settings,
+) -> gpd.GeoDataFrame:
+    """Fit the local patterns that follow a shape again, without it.
+
+    Parameters
+    ----------
+    _built : Path
+        Folder of the tables.
+    built_tables : Tables
+        The tables.
+    map_settings : Settings
+        The map's settings.
+
+    Returns
+    -------
+    gpd.GeoDataFrame
+        Edges of the new paths, from `run_edges`.
+    """
+    fitter = Fitter(
+        graph=load_graph(
+            path=_built / 'streets.parquet',
+            area=grown(
+                box=map_settings.sheet.extent,
+                margin=map_settings.streets.margin,
+            ),
+        ),
+        stops=built_tables.stops,
+        shapes={},
+        overrides=load_overrides(path=ROOT / 'config' / 'overrides.toml'),
+        settings=map_settings,
+    )
+    patterns, checks = built_tables.patterns, built_tables.checks
+    shaped = checks.loc[
+        checks['source'].eq(PathSource.SHAPE), 'pattern_id',
+    ]
+    rows = patterns[
+        patterns['pattern_id'].isin(shaped) & ~patterns['coach']
+    ].assign(shape_id='')
+    paths = [
+        fitter.fit(pattern=Pattern(*row)._replace(stops=tuple(stops)))
+        for row, stops in zip(
+            rows[list(Pattern._fields)].itertuples(index=False, name=None),
+            rows['stops'],
+        )
+    ]
+    steps, _ = path_tables(paths=paths, graph=fitter.graph)
+    return run_edges(steps=steps, streets=fitter.graph.edges)
+
+
+def free_agreement(
+    *, free: gpd.GeoDataFrame, shaped: pd.DataFrame, extent: Box,
+) -> pd.Series:
+    """Measure how much of each path is where its shape puts it.
+
+    Parameters
+    ----------
+    free : gpd.GeoDataFrame
+        Edges of the paths fitted without shapes.
+    shaped : pd.DataFrame
+        ``pattern_id`` and ``edge_id`` of the paths fitted to shapes.
+    extent : Box
+        Ground to compare on, in metres.
+
+    Returns
+    -------
+    pd.Series
+        Share of the length by pattern id.
+    """
+    shown = free[free.intersects(shapely.box(*extent))]
+    used = pd.MultiIndex.from_frame(shaped[['pattern_id', 'edge_id']])
+    same = pd.MultiIndex.from_frame(
+        shown[['pattern_id', 'edge_id']],
+    ).isin(used)
+    lengths = shown['length'].groupby(shown['pattern_id']).sum()
+    shared = shown['length'].where(same, 0).groupby(shown['pattern_id']).sum()
+    return shared / lengths
+
+
+def routes_on_guideway(*, tables: Tables) -> set[tuple[str, str]]:
+    """Find the routes with a path on the guideway.
+
+    Parameters
+    ----------
+    tables : Tables
+        The tables.
+
+    Returns
+    -------
+    set[tuple[str, str]]
+        Operator codes and route numbers.
+    """
+    streets, steps = tables.streets, tables.steps
+    guideway = streets.loc[streets['kind'].eq('bus_guideway'), 'edge_id']
+    guided = steps.loc[steps['edge_id'].isin(guideway), 'pattern_id']
+    patterns = tables.patterns[tables.patterns['pattern_id'].isin(guided)]
+    return set(zip(patterns['operator'], patterns['route']))
+
+
+def stations_within(*, places: gpd.GeoDataFrame, extent: Box) -> set[str]:
+    """Find the stations on the map.
+
+    Parameters
+    ----------
+    places : gpd.GeoDataFrame
+        The places.
+    extent : Box
+        Ground the map shows, in metres.
+
+    Returns
+    -------
+    set[str]
+        Their codes.
+    """
+    shown = places.intersects(shapely.box(*extent))
+    return set(places.loc[places['kind'].eq('station') & shown, 'crs_code'])
+
+
+@pytest.mark.data
+def test_acceptance_december_feed(
+    built_tables: Tables, free_edges: gpd.GeoDataFrame, map_extent: Box,
+) -> None:
+    """The build finds the known week, routes and stations."""
+    patterns, steps = built_tables.patterns, built_tables.steps
+    coaches = patterns.drop_duplicates(['operator', 'route'])['coach']
+    unroutable = [
+        problem
+        for problem in built_tables.checks['problems'].explode().dropna()
+        if problem.startswith('no way')
+    ]
+    agreement = free_agreement(
+        free=free_edges, shaped=steps, extent=map_extent,
+    )
+    median_free_agreement = float(agreement.median())
+    print(
+        f'median_free_agreement {median_free_agreement:.4f} '
+        f'over {len(agreement)} patterns',
+    )
+    assert built_tables.week['monday'] == '2027-01-04'
+    assert ((~coaches).sum(), coaches.sum()) == (48, 8)
+    assert unroutable == []
+    assert set(steps['pattern_id']) == set(patterns['pattern_id'])
+    assert routes_on_guideway(tables=built_tables) == {
+        ('SCCM', 'A'), ('SCCM', 'B'), ('SCCM', 'H'), ('WHIP', 'T1'),
+    }
+    assert stations_within(
+        places=built_tables.places, extent=map_extent,
+    ) == {'WBC', 'CMB', 'CBG', 'CMS', 'SED'}
+    assert median_free_agreement >= LEAST_AGREEMENT

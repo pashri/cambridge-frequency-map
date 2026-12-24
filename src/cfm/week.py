@@ -1,5 +1,4 @@
 """The week of the timetable that the map shows."""
-import tomllib
 from collections.abc import Hashable
 from dataclasses import dataclass
 from datetime import date, timedelta
@@ -8,6 +7,7 @@ from typing import Final
 
 from holidays import country_holidays
 
+from cfm.config import read_toml
 from cfm.timetable import Timetable
 
 type Spans = tuple[tuple[date, date], ...]  # first and last days, included
@@ -68,7 +68,7 @@ def load_terms(*, path: Path) -> Terms:
     Terms
         The terms.
     """
-    tables = tomllib.loads(path.read_text(encoding='utf-8'))
+    tables = read_toml(path=path)
     return Terms(
         terms=tuple((first, last) for first, last in tables['terms']),
         breaks=tuple((first, last) for first, last in tables['breaks']),

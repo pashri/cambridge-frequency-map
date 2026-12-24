@@ -1,6 +1,5 @@
 """Corrections to the streets that a route uses, kept by hand."""
 import math
-import tomllib
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -11,13 +10,15 @@ from typing import Any, Final
 import pandas as pd
 from shapely import Point
 
+from cfm.config import ConfigError, read_toml
+
 TEXT_KEYS: Final[tuple[str, ...]] = (
     'operator', 'route', 'from', 'to', 'note',
 )
 VIA_KEYS: Final[frozenset[str]] = frozenset({*TEXT_KEYS, 'points'})
 
 
-class OverrideError(ValueError):
+class OverrideError(ConfigError):
     """The overrides file has a key or a value that is wrong."""
 
 
@@ -76,8 +77,10 @@ def load_overrides(*, path: Path) -> list[Via]:
     OverrideError
         If a key is missing or unknown, or a value is not of its kind.
     """
-    tables = tomllib.loads(path.read_text(encoding='utf-8'))
+    tables = read_toml(path=path)
     entries = tables.get('via', [])
+    if not _are_tables(value=entries):
+        raise OverrideError(f'{path}: via is not a list of [[via]] tables')
     problems = [f'unknown {key}' for key in sorted(tables.keys() - {'via'})]
     for number, entry in enumerate(entries, start=1):
         problems += [
@@ -85,7 +88,7 @@ def load_overrides(*, path: Path) -> list[Via]:
             *_value_problems(entry=entry, name=f'via {number}'),
         ]
     if problems:
-        raise OverrideError(f'{path.name}: {", ".join(problems)}')
+        raise OverrideError(f'{path}: {", ".join(problems)}')
     return [
         Via(
             operator=entry['operator'],
@@ -139,6 +142,24 @@ def override_problems(
             if count > 1
         ),
     ]
+
+
+def _are_tables(*, value: Any) -> bool:
+    """Decide if a value is a list of tables.
+
+    Parameters
+    ----------
+    value : Any
+        The value.
+
+    Returns
+    -------
+    bool
+        True when each item is a table, and for an empty list.
+    """
+    return isinstance(value, list) and all(
+        isinstance(item, dict) for item in value
+    )
 
 
 def _key_problems(*, entry: Mapping[str, Any], name: str) -> list[str]:

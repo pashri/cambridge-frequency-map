@@ -24,6 +24,7 @@ from cfm.paths import (
     shape_gap,
     shape_problems,
     split_runs,
+    unused_overrides,
 )
 from cfm.patterns import build_patterns
 from cfm.relations import Check, Verdict
@@ -365,6 +366,9 @@ def via_of(
     pytest.param('A B', ['A B'], id='inside'),
     pytest.param('A B C D E F', ['A B C', 'D E F'], id='out and back'),
     pytest.param('A B C E F', ['A B C', 'C E F'], id='one far stop'),
+    pytest.param(
+        'A NORTH EDGE B', ['A NORTH', 'EDGE B'], id='back off the extent',
+    ),
     pytest.param('B EDGE A', ['B EDGE A'], id='off the extent only'),
     pytest.param('A C', ['A C'], id='a single leg'),
     pytest.param('C D', [], id='all far'),
@@ -516,6 +520,23 @@ def test_fit_without_shape(
     assert path.source is PathSource.STREETS and path.runs
     assert path.shape_gap is None and path.off_shape is None
     assert not path.problems
+
+
+def test_fit_coach_costs_less_on_main_roads(
+    make_fitter: Callable[..., Fitter],
+) -> None:
+    """Only a coach has the coach factor of a street."""
+    fitter = make_fitter(streets=[(1, 2, True)])
+    streets = replace(
+        fitter.settings.streets, coach_factors={'secondary': 0.5},
+    )
+    fitter.settings = replace(fitter.settings, streets=streets)
+    bus = simple_pattern(stops=['S1', 'S2'])
+    costs = [
+        fitter.fit(pattern=found).runs[0].chain.legs[0].cost
+        for found in (bus, bus._replace(coach=True))
+    ]
+    assert costs == [200, 100]
 
 
 def test_guideway_open_only_to_its_routes(
@@ -749,6 +770,55 @@ def test_fit_override_is_not_blamed_for_the_stops(
     ).fit(pattern=simple_pattern(stops=['S1', 'S3']))
     assert path.problems == ('no way from S1 to S3',)
     assert not path.via
+
+
+@pytest.mark.parametrize(('stops', 'problems'), [
+    pytest.param(['S1', 'S2'], [], id='used'),
+    pytest.param(['S2', 'S1'], [], id='not in the timetable'),
+    pytest.param(['FAR', 'S1', 'S2'], [], id='another leg off the map'),
+    pytest.param(
+        ['S1', 'FAR', 'S2'],
+        [
+            'override WHIP:U1 from S1 to FAR: not used, as the leg is off '
+            'the map or has no way through',
+        ],
+        id='off the map',
+    ),
+])
+def test_unused_overrides_leg_not_fitted(
+    make_fitter: Callable[..., Fitter],
+    stops: list[str],
+    problems: list[str],
+) -> None:
+    """An override is named when its leg is in no path."""
+    fitter = make_fitter(
+        streets=LOOP,
+        overrides=[
+            via_of(points=[(200, 200)]),
+            via_of(points=[(200, 200)], end='FAR'),
+        ],
+        extent=(0, 0, 1000, 300),
+    )
+    fitter.places['FAR'] = Point(100, -9000)
+    pattern = simple_pattern(stops=stops)
+    assert unused_overrides(
+        overrides=list(fitter.vias.values()),
+        patterns=[pattern],
+        paths=[fitter.fit(pattern=pattern)],
+    ) == problems
+
+
+def test_unused_overrides_named_once(
+    make_fitter: Callable[..., Fitter],
+) -> None:
+    """One that several patterns cannot follow is one problem."""
+    via = via_of(points=[(5000, 200)])
+    fitter = make_fitter(streets=[*LOOP, (2, 5, True)], overrides=[via])
+    pattern = simple_pattern(stops=['S1', 'S2'])
+    path = fitter.fit(pattern=pattern)
+    assert unused_overrides(
+        overrides=[via], patterns=[pattern] * 2, paths=[path] * 2,
+    ) == ['override WHIP:U1 from S1 to S2: no street near (5000, 200)']
 
 
 def test_fit_off_shape_leaves_out_overrides(

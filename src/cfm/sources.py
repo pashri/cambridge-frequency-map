@@ -334,7 +334,7 @@ def latest(*, store: Path, name: SourceName) -> Path:
     copies = (store / name).glob(f'{DATE_PATTERN}{SOURCES[name].suffix}')
     newest = max(copies, default=None)
     if newest is None:
-        raise SourceError(f'{name}: nothing stored')
+        raise SourceError(f'{name}: nothing stored; run cfm fetch')
     return newest
 
 
