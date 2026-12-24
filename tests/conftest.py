@@ -10,6 +10,7 @@ import pytest
 from cfm.osm import Extract, read_extract
 from cfm.settings import BaseSettings, Box, load_settings
 from cfm.sheet import to_grid
+from cfm.timetable import Timetable, load_timetable
 
 CONFIG: Final[Path] = Path(__file__).parents[1] / 'config'
 FIXTURES: Final[Path] = Path(__file__).parent / 'fixtures'
@@ -28,6 +29,13 @@ FEED_TABLES: Final[dict[str, str]] = {
         'WK,1,1,1,1,1,0,0,20261201,20270131\n'
     ),
 }
+FEED_STOPS: Final[str] = (
+    'stop_id,stop_name,stop_lat,stop_lon\n'
+    'S1,Drummer St,52.2,0.12\n'
+    'S2,Hills Rd,52.19,0.13\n'
+    'FAR,Norwich,52.63,1.3\n'
+    'AWAY,Ipswich,52.05,1.15\n'
+)
 
 
 def zip_tables(
@@ -212,3 +220,112 @@ def south_extract(south_pbf: Path, south_box: Box) -> Extract:
         The features.
     """
     return read_extract(path=south_pbf, area=south_box)
+
+
+@pytest.fixture(scope='session')
+def buses_zip() -> Path:
+    """Return the piece of the bus timetable.
+
+    Returns
+    -------
+    Path
+        A feed zip.
+    """
+    return FIXTURES / 'buses.zip'
+
+
+@pytest.fixture(scope='session')
+def naptan_csv() -> Path:
+    """Return the NaPTAN rows of the stops in the timetable piece.
+
+    Returns
+    -------
+    Path
+        A CSV file.
+    """
+    return FIXTURES / 'naptan.csv'
+
+
+@pytest.fixture(scope='session')
+def map_extent() -> Box:
+    """Return the ground the map shows.
+
+    Returns
+    -------
+    Box
+        Sides in metres.
+    """
+    return load_settings(path=CONFIG / 'map.toml').sheet.extent
+
+
+@pytest.fixture(scope='session')
+def timetable(
+    buses_zip: Path, naptan_csv: Path, map_extent: Box,
+) -> Timetable:
+    """Return the timetable piece, loaded.
+
+    Parameters
+    ----------
+    buses_zip : Path
+        The piece.
+    naptan_csv : Path
+        Its stops in NaPTAN.
+    map_extent : Box
+        The ground the map shows.
+
+    Returns
+    -------
+    Timetable
+        The timetable.
+    """
+    return load_timetable(
+        buses=buses_zip, naptan=naptan_csv, extent=map_extent,
+    )
+
+
+@pytest.fixture
+def load_feed(
+    make_feed: Callable[..., Path], tmp_path: Path, map_extent: Box,
+) -> Callable[..., Timetable]:
+    """Give a function that loads a feed with some tables changed.
+
+    Parameters
+    ----------
+    make_feed : Callable[..., Path]
+        Writes the feed.
+    tmp_path : Path
+        Where the NaPTAN file goes.
+    map_extent : Box
+        The ground the map shows.
+
+    Returns
+    -------
+    Callable[..., Timetable]
+        Takes the text of each changed table by keyword.
+    """
+    naptan = tmp_path / 'naptan.csv'
+    naptan.write_text(
+        'ATCOCode,CommonName,Street,Bearing\nS1,Drummer St,,N\n',
+        encoding='utf-8',
+    )
+
+    def load(**tables: str) -> Timetable:
+        """Load the feed.
+
+        Parameters
+        ----------
+        **tables : str
+            Text by table name.
+
+        Returns
+        -------
+        Timetable
+            The timetable.
+        """
+        return load_timetable(
+            buses=make_feed(**{'stops': FEED_STOPS, **tables}),
+            naptan=naptan,
+            extent=map_extent,
+        )
+
+    return load

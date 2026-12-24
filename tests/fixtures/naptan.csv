@@ -1,0 +1,494 @@
+ATCOCode,CommonName,Street,Bearing
+021026142,The Slade,High Street,S
+021026141,The Slade,High Street,N
+021026144,Grange Farm,Tadlow Road,SW
+021026143,Grange Farm,Tadlow Road,NE
+0500CCITY536,Dame Mary Archer Way,Dame Mary Archer Way,N
+0500CCITY542,Francis Crick Avenue,Francis Crick Avenue,S
+0500CCITY244,Mere Way,Arbury Road,NW
+0500CCITY293,Mere Way,Arbury Road,SE
+0500SIMPI006,Blackhall Road,Cambridge Road,N
+0500SIMPI022,Blackhall Road,Cambridge Road,S
+0500CCITY385,Brownlow Road,Histon Road,N
+0500CCITY007,Carisbrooke Road,Histon Road,N
+0500CCITY381,Brownlow Road,Histon Road,S
+0500CCITY015,Carisbrooke Road,Histon Road,S
+0500CCITY398,Ellesmere Road,Mere Way,S
+0500SARRI001,Church Lane,Church Lane,E
+0500SARRI004,Church Lane,Church Lane,W
+0500SARRI003,Ermine Way,Ermine Way,NW
+0500SWIMP004,Ermine Way,Ermine Way,SE
+0500SWIMP002,Whitehall Farm,Ermine Way,S
+0500SARRI002,Whitehall Farm,Ermine Way,N
+0500SBARH011,Superstore,Saxon Way,NW
+0500SBARR008,Glebe Road,Glebe Road,W
+0500SBARR001,Mill Lane,High Street,SW
+0500SBARR005,Mill Lane,High Street,NE
+0500SBARR003,Slid Lane,High Street,NE
+0500SBARR006,Slid Lane,High Street,SW
+0500SBARR010,West Green,Orwell Road,SE
+0500SBARR002,Orwell Road,West Green,SW
+0500SBARN001,New Road,Cambridge Road,NE
+0500SBARN008,New Road,Cambridge Road,SW
+0500SBARN004,Haslingfield Road,Wimpole Road,SW
+0500SBARN005,Holben Close,Wimpole Road,NE
+0500SBARN009,Haslingfield Road,Wimpole Road,NE
+0500SBARN011,Holben Close,Wimpole Road,W
+0500SBOXW003,Elsworth Road,High Street,NE
+0500SBOXW004,Elsworth Road,High Street,SW
+0500SBOXW001,School Lane,High Street,SW
+0500SBOXW002,School Lane,High Street,NE
+0500CCITY294,Hospital Bus Station,Robinson Way,
+0500CCITY193,Hospital Bus Station,,
+0500CCITY517,Hospital Outpatients,,SW
+0500CCITY167,Bridge Street,Bridge Street,SE
+0500CCITY099,Bridge Street,Bridge Street,NW
+0500CCITY024,Bowling Club,Brooklands Avenue,E
+0500CCITY013,Bowling Club,Brooklands Avenue,W
+0500CCITY471,Shaftesbury Road,Brooklands Avenue,E
+0500CCITY470,Shaftesbury Road,Brooklands Avenue,W
+0500CCITY520,Veterinary School,Charles Babbage Road,W
+0500CCITY521,Veterinary School,Charles Babbage Road,E
+0500CCITY523,Philippa Fawcett Drive,Charles Babbage Road,S
+0500CCITY522,Philippa Fawcett Drive,Charles Babbage Road,N
+0500CCITY464,St Andrew's Street,Downing Street,NE
+0500CCITY227,Drummer St Bus Station,Drummer Street,
+0500CCITY116,Drummer St Bus Station,Drummer Street,
+0500CCITY119,Drummer St Bus Station,Drummer Street,
+0500CCITY129,Drummer St Bus Station,Drummer Street,
+0500CCITY484,Drummer Street,Drummer Street,W
+0500CCITY488,Emmanuel Street,Emmanuel Street,SW
+0500CCITY491,Emmanuel Street,Emmanuel Street,SW
+0500CCITY200,Fendon Close,Fendon Road,NE
+0500CCITY079,Fendon Close,Fendon Road,SW
+0500CCITY437,Madingley Road,Grange Road,N
+0500CCITY438,Madingley Road,Grange Road,S
+0500CCITY416,Playing Field,Grange Road,N
+0500CCITY415,Playing Field,Grange Road,S
+0500CCITY063,Hills Rd 6th Form Col,Hills Road,NW
+0500CCITY060,Hills Rd 6th Form Col,Hills Road,SE
+0500CCITY036,Blinco Grove,Hills Road,SE
+0500CCITY035,Botanic Gardens,Hills Road,NW
+0500CCITY049,Long Road,Hills Road,NW
+0500CCITY201,Hills Road,Hills Road,NW
+0500CCITY064,Blinco Grove,Hills Road,NW
+0500CCITY022,Botanic Gardens,Hills Road,SE
+0500CCITY392,Long Road,Hills Road,SE
+0500CCITY057,Perse School,Hills Road,SE
+0500CCITY222,St Paul's Road,Hills Road,NW
+0500CCITY059,Perse School,Hills Road,NW
+0500CCITY247,St Paul's Road,Hills Road,SE
+0500CCITY017,Akeman Street,Histon Road,S
+0500CCITY089,Histon Road Corner,Histon Road,N
+0500CCITY097,Akeman Street,Histon Road,N
+0500CCITY111,Christ's College,Hobson Street,N
+0500SGIRT003,Girton Road,Huntingdon Road,SE
+0500SGIRT010,Girton Road,Huntingdon Road,NW
+0500SGIRT006,Thornton Road,Huntingdon Road,NW
+0500SGIRT009,Thornton Road,Huntingdon Road,SE
+0500CCITY516,Belmont Place,Jesus Lane,W
+0500CCITY433,Belmont Place,Jesus Lane,E
+0500CCITY424,William Gates Building,JJ Thompson Avenue,N
+0500CCITY425,West Hub,JJ Thompson Avenue,S
+0500CCITY423,William Gates Building,JJ Thompson Avenue,S
+0500CCITY474,West Hub,JJ Thompson Avenue,N
+0500CCITY208,Catholic Church,Lensfield Road,SW
+0500CCITY524,Brookside,Lensfield Road,E
+0500CCITY204,Robinson Way,Long Road,W
+0500CCITY358,British Antarctic Survey,Madingley Road,W
+0500CCITY050,Cam Uni Vet School,Madingley Road,W
+0500CCITY142,British Antarctic Survey,Madingley Road,E
+0500CCITY235,Bulstrode Gardens,Madingley Road,E
+0500CCITY199,Cam Uni Vet School,Madingley Road,E
+0500CCITY113,Bulstrode Gardens,Madingley Road,W
+0500CCITY054,Storey's Way,Madingley Road,W
+0500CCITY055,Storey's Way,Madingley Road,E
+0500CCITY053,Wilberforce Road,Madingley Road,W
+0500CCITY345,Science Park,Milton Road,SW
+0500CCITY428,Science Park,Milton Road,NE
+0500CCITY275,Castle Street,Northampton Street,W
+0500CCITY261,Castle Street,Northampton Street,E
+0500CCITY478,Parkside,Parkside,NW
+0500CCITY534,Puddicombe Way,Puddicombe Way,W
+0500CCITY268,Almoners' Avenue,Queen Edith's Way,W
+0500CCITY259,Limekiln Road,Queen Edith's Way,SW
+0500CCITY322,Netherhall School,Queen Edith's Way,SW
+0500CCITY267,Almoners' Avenue,Queen Edith's Way,E
+0500CCITY260,Limekiln Road,Queen Edith's Way,NE
+0500CCITY180,Netherhall School,Queen Edith's Way,NE
+0500CCITY271,Strangeways Road,Queen Edith's Way,W
+0500CCITY263,Strangeways Road,Queen Edith's Way,E
+0500CCITY526,Railway Station,Station Place,S
+0500CCITY528,Railway Station,Station Place,N
+0500CCITY527,Railway Station,Station Place,N
+0500CCITY321,Downing College,Regent Street,NW
+0500CCITY320,Downing College,Regent Street,SE
+0500CCITY442,Long Rd 6th Form Coll,Robinson Way,S
+0500CCITY447,Rosie Maternity Unit,Robinson Way,NE
+0500CCITY417,Queens' College,Silver Street,NE
+0500CCITY418,Queens' College,Silver Street,SW
+0500CCITY494,St Andrew's Street,St Andrew's Street,NW
+0500CCITY495,St Andrew's Street,St Andrew's Street,NW
+0500CCITY434,Hills Road,Station Road,E
+0500CCITY497,The Busway Shire Hall,Castle Street,NW
+0500CCITY496,The Busway Shire Hall,Castle Street,SE
+0500CCITY556,Royal Papworth Hospital,Cambridgeshire Guided Busway,E
+0500CCITY557,Royal Papworth Hospital,Cambridgeshire Guided Busway,W
+0500CCITY501,The Busway New Square,Emmanuel Road,S
+0500CCITY500,The Busway New Square,Emmanuel Road,N
+0500CCITY499,The Busway Cloister Court,Jesus Lane,SW
+0500SORCH011,The Busway Orchard Park East,Guided Busway,NE
+0500SORCH010,The Busway Orchard Park East,Guided Busway,SW
+0500SORCH013,The Busway Orchard Park West,Guided Busway,E
+0500SORCH012,The Busway Orchard Park West,Guided Busway,W
+0500CCITY507,The Busway Railway Station,Station Place,S
+0500CCITY508,The Busway Railway Station,Station Place,N
+0500CCITY506,The Busway Regional College,Cambridgeshire Guided Busway,NW
+0500CCITY505,The Busway Regional College,Cambridgeshire Guided Busway,SE
+0500CCITY498,The Busway Park Street,Round Church Street,NE
+0500CCITY504,The Busway Science Park,Cambridgeshire Guided Busway,NW
+0500CCITY503,The Busway Science Park,Cambridgeshire Guided Busway,SE
+0500CCITY502,The Busway Regent Street,St Andrew's Street,SE
+0500CCITY475,Leys School,The Fen Causeway,W
+0500CCITY195,Bateman Street,Trumpington Road,S
+0500CCITY196,Bateman Street,Trumpington Road,N
+0500CCITY422,Fitzwilliam Museum,Trumpington Street,NW
+0500CCITY421,Fitzwilliam Museum,Trumpington Street,S
+0500CCITY420,Pembroke Street,Trumpington Street,NW
+0500CCITY110,Jesus College,Victoria Avenue,N
+0500CCITY109,Jesus College,Victoria Avenue,S
+0500CCITY031,Garden Walk,Victoria Road,E
+0500CCITY095,Green's Road,Victoria Road,E
+0500CCITY008,Histon Road Corner,Victoria Road,NE
+0500CCITY029,Garden Walk,Victoria Road,W
+0500CCITY006,Victoria Park,Victoria Road,W
+0500CCITY094,Victoria Park,Victoria Road,E
+0500CCITY396,Leys School,The Fen Causeway,E
+0500CCITY419,Pembroke Street,Trumpington Street,SE
+0500STEVE008,Gazelle Way,Cherry Hinton Road,NE
+0500STEVE012,Gazelle Way,Cherry Hinton Road,SW
+0500STEVE013,Eland Way,Gazelle Way,NW
+0500STEVE001,Impala Drive Walkway,Gazelle Way,NW
+0500STEVE016,Eland Way,Gazelle Way,SE
+0500STEVE002,Tamarin Gardens,Gazelle Way,S
+0500STEVE010,Tamarin Gardens,Gazelle Way,N
+0500STEVE014,Impala Drive Walkway,Gazelle Way,SE
+0500CCITY342,Fisher's Lane,High Street,SW
+0500CCITY348,Gladstone Way,High Street,SW
+0500CCITY346,Mill End Close,High Street,N
+0500CCITY355,Fisher's Lane,High Street,NE
+0500CCITY350,Gladstone Way,High Street,NE
+0500CCITY344,Mill End Close,High Street,S
+0500CCITY341,St Andrew's Church,High Street,NE
+0500CCITY353,St Andrew's Church,High Street,SW
+0500CCITY210,Teversham Drift,Teversham Drift,NE
+0500STEVE007,Teversham Drift,Teversham Drift,SW
+0500CCITY302,Ferrars Way,Carlton Way,N
+0500CCITY329,Ferrars Way,Carlton Way,S
+0500CCITY339,Perse Way,Carlton Way,S
+0500CCITY314,Perse Way,Carlton Way,N
+0500CCITY295,Carlton Way,Gilbert Road,SE
+0500CCITY395,Courtney Way,Gilbert Road,SE
+0500CCITY093,Gurney Way,Gilbert Road,SE
+0500CCITY386,Carlton Way,Gilbert Road,NW
+0500CCITY408,Courtney Way,Gilbert Road,NW
+0500CCITY406,Gurney Way,Gilbert Road,NW
+0500CCITY005,Gilbert Road,Histon Road,S
+0500CCITY073,Linden Close,Histon Road,S
+0500CCITY075,Linden Close,Histon Road,N
+0500CCITY390,Westbrook Centre,Milton Road,S
+0500CCITY387,Westbrook Centre,Milton Road,N
+0500CCITY058,Ascham Road,Milton Road,NE
+0500CCITY066,Downham's Lane,Milton Road,NE
+0500CCITY056,Fraser Road,Milton Road,SW
+0500CCITY152,Kendal Way,Milton Road,SW
+0500CCITY051,Ascham Road,Milton Road,SW
+0500CCITY407,Downham's Lane,Milton Road,SW
+0500CCITY141,Fraser Road,Milton Road,NE
+0500CCITY140,Kendal Way,Milton Road,NE
+0500CCITY092,Union Lane,Milton Road,NE
+0500CCITY307,Milton Road,Milton Road,SW
+0500CCITY083,Union Lane,Milton Road,SW
+0500SCONI001,White Swan,Conington Road,S
+0500SCONI003,School Lane,Elsworth Road,S
+0500SCONI004,School Lane,Elsworth Road,N
+0500SCONI002,White Swan,High Street,N
+0500SCOTO005,Baptist Church,High Street,E
+0500SCOTO001,Baptist Church,High Street,W
+0500SCOTO003,The Footpath,High Street,E
+0500SCOTO002,The Footpath,High Street,W
+0500SMADI006,Cambridge Road,Madingley Road,W
+0500SMADI007,Cambridge Road,Madingley Road,E
+0500SCOTO004,Silverdale Avenue,Whitwell Way,W
+0500SCOTT025,Telegraph Street,Denmark Road,SW
+0500SCOTT013,Bramley Close,High Street,S
+0500SCOTT030,Denmark Road,High Street,SW
+0500SCOTT011,Lambs Lane,High Street,S
+0500SCOTT005,The Green,High Street,NW
+0500SCOTT024,Pastures,Histon Road,NE
+0500SCOTT010,Pastures,Histon Road,SW
+0500SCOTT002,Apple Tree Close,Histon Road,SW
+0500SCOTT009,Between Close Drove,Histon Road,SW
+0500SCOTT014,Apple Tree Close,Histon Road,NE
+0500SCOTT008,Between Close Drove,Histon Road,NE
+0500SCOTT028,Manse Drive,Lambs Lane,NE
+0500SCOTT033,Victory Way,Lambs Lane,NE
+0500SCOTT004,Oakington Road,Rampton Road,NW
+0500SCROY002,The Queen Adelaide,High Street,SW
+0500SCROY001,The Queen Adelaide,High Street,NE
+0500SDRYD001,Hill View,Oakington Road,SW
+0500SDRYD004,Hill View,Oakington Road,NE
+0500SDRYD007,High Street,Park Street,E
+0500SDRYD002,Park Lane,Park Street,NE
+0500SDRYD003,Park Lane,Park Street,SW
+0500CCITY545,Madingley Road Park & Ride,Eddington Avenue,NE
+0500CCITY565,Milne Avenue,Eddington Avenue,NE
+0500CCITY546,Madingley Road Park & Ride,Eddington Avenue,SW
+0500SGIRT024,Milne Avenue,Eddington Avenue,SW
+0500CCITY544,Sainsburys,Eddington Avenue,S
+0500CCITY555,Sainsbury's,Eddington Avenue,N
+0500SELSW002,Brockley Road,Smith Street,W
+0500SELSW004,Brockley Road,Smith Street,E
+0500SFENN003,Newmarket Park-and-Ride,Newmarket Road,SW
+0500SFEND006,The Busway Fen Drayton Lakes,Cambridgeshire Guided Busway,W
+0500SFEND005,The Busway Fen Drayton Lakes,Cambridgeshire Guided Busway,E
+0500HFENS002,Chequer Street,High Street,SE
+0500HFENS003,Chequer Street,High Street,NW
+0500HFENS007,Rookery Way,High Street,NW
+0500HFENS006,Swan Road,High Street,W
+0500HFENS008,Rookery Way,High Street,SE
+0500HFENS004,Swan Road,High Street,E
+0500SFULB010,Babraham Road,Cambridge Road,NW
+0500SFULB009,Capital Park,Cambridge Road,W
+0500SFULB015,Windmill Lane,Cambridge Road,W
+0500SFULB018,Capital Park,Capital Park,N
+0500SFULB016,Victoria House,Capital Park,E
+0500SFULB030,Ida Darwin Hospital,Fulbourn Old Drift,E
+0500SFULB029,Rising Bollards,Fulbourn Old Drift,SE
+0500SFULB024,Six Bells,High Street,SE
+0500SFULB002,Six Bells,High Street,NW
+0500SFULB020,Teversham Road,Hinton Road,E
+0500SFULB013,Bird Farm Road,Pierce Lane,W
+0500SFULB012,Haggis Gap,Pierce Lane,NW
+0500SFULB001,Bird Farm Road,Pierce Lane,E
+0500SFULB011,Haggis Gap,Pierce Lane,SE
+0500SFULB026,Station Road,Station Road,NE
+0500SFULB023,Station Road,Station Road,SW
+0500SFULB004,Station Road,Station Road,NE
+0500SFULB027,Station Road,Station Road,SW
+0500SFULB032,Bakers Arms,Teversham Road,SE
+0500SFULB022,Bakers Arms,Teversham Road,NW
+0500SFULB008,Superstore,Yarrow Road,E
+0500SGREW003,Angle End,Church Road,S
+0500SGREW002,Church Street,Church Street,NW
+0500SGREW005,Church Street,High Street,SW
+0500SGREW004,Toft Lane,Station Road,NW
+0500SHARL006,Eversden Road,Eversden Road,E
+0500SHARL005,Eversden Road,Eversden Road,W
+0500SHARL002,Haslingfield Road,Haslingfield Road,E
+0500SHARL007,Haslingfield Road,Haslingfield Road,W
+0500SHARL001,Hare and Hounds,High Street,W
+0500SHARL004,Hare and Hounds,High Street,E
+0500SHASL013,Broad Lane,Church Street,S
+0500SHASL015,Chapel Hill,Church Street,NW
+0500SHASL014,Broad Lane,Church Street,N
+0500SHASL007,Chapel Hill,Church Street,SE
+0500SHASL001,Badcock Road,High Street,W
+0500SHASL018,Fountain Lane,High street,E
+0500SHASL008,Fountain Lane,High Street,W
+0500SHASL017,School,High Street,N
+0500SHASL010,School,High Street,S
+0500SHASL011,Barton Road,New Road,SE
+0500SHASL003,Recreation Ground,New Road,N
+0500SHASL009,The Meadows,New Road,E
+0500SHASL016,The Meadows,New Road,W
+0500HHILT003,Scotts Crescent,Potton Road,N
+0500HHILT004,Scotts Crescent,Potton Road,S
+0500SHIST012,Winders Lane,Church Street,NW
+0500SHIST020,Winders Lane,Church Street,SE
+0500SHIST011,Barrowcrofts,Cottenham Road,N
+0500SHIST003,Bromlea,Cottenham Road,S
+0500SHIST016,Glebe Way,Cottenham Road,S
+0500SHIST019,Cottenham Road,Cottenham Road,N
+0500SHIST008,Cottenham Road,Cottenham Road,S
+0500SHIST010,Barrowcrofts,Cottenham Road,S
+0500SHIST002,Bromlea,Cottenham Road,N
+0500SHIST017,Glebe Way,Cottenham Road,N
+0500SHIST009,Parlour Close,Cottenham Road,NE
+0500SHIST015,Parlour Close,Cottenham Road,SW
+0500SHIST001,School Hill,High Street,S
+0500SHIST014,Station Road,High Street,SE
+0500SHIST013,School Hill,High Street,W
+0500SHIST018,Station Road,High Street,NW
+0500SIMPI012,Poplar Road,Station Road,S
+0500SHIST005,Poplar Road,Station Road,N
+0500SHIST024,The Busway Histon and Impington,Cambridgeshire Guided Busway,NW
+0500SIMPI032,The Busway Histon and Impington,Cambridgeshire Guided Busway,SE
+0500HHUNT090,Huntingdon Railway Station,Station Approach,NE
+0500HHUNT033,Millfield Park,Brampton Road,E
+0500HHUNT026,Bus Station,Princes Street,
+0500SIMPI004,Highfield Road,Cambridge Road,N
+0500SIMPI016,Highfield Road,Cambridge Road,S
+0500SIMPI017,Pepys Terrace,Cambridge Road,N
+0500SIMPI018,Pepys Terrace,Cambridge Road,S
+0500SIMPI015,Hereward Close,Impington Lane,NW
+0500SIMPI002,Hereward Close,Impington Lane,SE
+0500SIMPI003,Village College,New Road,SW
+0500SIMPI021,Macfarlane Close,New Road,N
+0500SIMPI005,Village College,New Road,NE
+0500SIMPI020,Macfarlane Close,New Road,S
+0500SHIST004,Chivers Way,Station Road,N
+0500SIMPI019,Chivers Way,Station Road,S
+0500CCITY333,St Kilda Avenue,Campkin Road,SE
+0500CCITY242,Nursery School,Campkin Road,NE
+0500CCITY334,Hawkins Road,Campkin Road,NE
+0500CCITY330,Nursery School,Campkin Road,SW
+0500CCITY331,Woodhouse Way,Campkin Road,NE
+0500CCITY301,Kirkwood Road,King's Hedges Road,NW
+0500CCITY338,Cambridge Reg Col,King's Hedges Road,NW
+0500CCITY332,Lovell Road,King's Hedges Road,NW
+0500CCITY305,Ellesmere Road,Mere Way,NE
+0500CCITY296,Armitage Way,Northfield Avenue,S
+0500CCITY337,Aragon Close,Northfields Avenue,S
+0500CCITY336,Windlesham Close,Northfields Avenue,SE
+0500SKNAP001,All Saints Church,High Street,S
+0500SLAND003,Cockfen Lane,High Street,N
+0500SLAND006,High Street,High Street,S
+0500SLAND005,Walnut Farm,High Street,N
+0500SLAND009,Matthew Parker Close,Waterbeach Road,E
+0500SLAND008,Manor House,Waterbeach Road,E
+0500SLAND007,Waterbeach Road,Waterbeach Road,E
+0500SHARL008,The Wheatsheaf PH,Eversden Road,NW
+0500SHARL003,The Wheatsheaf,Eversden Road,E
+0500SLITW003,Rectory Farm Road,Church Road,NW
+0500SLITW004,Rectory Farm Road,Church Road,SE
+0500SLITW002,Manor Close,High Street,SE
+0500SLITW005,High Street,High Street,E
+0500SLITW006,High Street,High Street,W
+0500SLONN008,The Busway Longstanton Park & Ride,Cambridgeshire Guided Busway,NW
+0500SLONN007,The Busway Longstanton Park & Ride,Cambridgeshire Guided Busway,SE
+0500SMADI002,Cambridge Road,High Street,S
+0500SMADI003,Cambridge Road,High Street,NE
+0500SMADI004,Park Lane,High Street,S
+0500SMADI009,Park Lane,High Street,N
+0500SMILT010,Milton Park-and-Ride,Butt Lane,NE
+0500CCITY306,Gough Way,Barton Road,E
+0500CCITY349,Grange Road,Barton Road,E
+0500CCITY194,Grantchester Road,Barton Road,W
+0500CCITY256,Grantchester Street,Barton Road,W
+0500CCITY315,Gough Way,Barton Road,W
+0500CCITY217,Grange Road,Barton Road,W
+0500CCITY163,Grantchester Road,Barton Road,E
+0500CCITY459,Robinson College,Grange Road,S
+0500CCITY566,Selwyn College,Grange Road,N
+0500CCITY472,West Road,Grange Road,N
+0500CCITY414,Robinson College,Grange Road,N
+0500CCITY567,Selwyn College,Grange Road,S
+0500CCITY413,West Road,Grange Road,S
+0500CCITY273,Grantchester Street,Newnham Road,NE
+0500CCITY400,Causewayside,The Fen Causeway,E
+0500CCITY397,Causewayside,The Fen Causeway,W
+0500SOAKI017,The Busway Oakington,Cambridgeshire Guided Busway,N
+0500SOAKI016,The Busway Oakington,Cambridgeshire Guided Busway,S
+0500SORWE001,Cambridge Road,Fishers Lane,NW
+0500SORWE009,High Street,High Street,E
+0500SORWE008,High Street,High Street,W
+0500SORWE004,Chequers Close,Town Green Road,NE
+0500SORWE005,Lordship Close,Town Green Road,NE
+0500SORWE006,Chequers Close,Town Green Road,SW
+0500SORWE007,Lordship Close,Town Green Road,SW
+0500SPAPE008,Elm Way,Ermine Street,NW
+0500SPAPE004,Papworth Hospital,Ermine Street,S
+0500SPAPE002,Papworth Hospital,Ermine Street,N
+0500SPAPE001,South Park Drive,Ermine Street,N
+0500SPAPE005,Wood Lane,Ermine Street,NW
+0500SPAPE007,South Park Drive,Ermine Street,S
+0500SLITW001,Tree Tops,Little Wilbraham Road,NW
+0500SLITW007,Tree Tops,Little Wilbraham Road,SE
+0500HSTIV054,St John's Road,East Street,W
+0500HSTIV053,St John's Road,East Street,E
+0500HSTIV014,Bus Station,Market Road,
+0500HSTIV043,Burleigh Centre,Marley Road,NW
+0500HSTIV005,Burrel Road,Marley Road,W
+0500HSTIV064,Burleigh Centre,Marley Road,SE
+0500HSTIV062,Burrel Road,Marley Road,E
+0500HSTIV059,Post Box,Marley Road,E
+0500HSTIV063,Waveney Road,Marley Road,SE
+0500HSTIV006,Post Box,Marley Road,W
+0500HSTIV007,Waveney Road,Marley Road,NW
+0500HSTIV001,Albemarle Road,Ramsey Road,SE
+0500HSTIV029,Chestnut Road,Ramsey Road,NW
+0500HSTIV016,Copperbeech Close,Ramsey Road,S
+0500HSTIV010,Elm Drive,Ramsey Road,NW
+0500HSTIV033,Langley Close,Ramsey Road,S
+0500HSTIV036,Ramsey Road,Ramsey Road,NW
+0500HSTIV046,Albemarle Road,Ramsey Road,NW
+0500HSTIV024,Chestnut Road,Ramsey Road,SE
+0500HSTIV017,Copperbeech Close,Ramsey Road,N
+0500HSTIV012,Elm Drive,Ramsey Road,SE
+0500HSTIV042,Langley Close,Ramsey Road,N
+0500HSTIV037,Ramsey Road,Ramsey Road,SE
+0500HSTIV018,The Pound,Ramsey Road,N
+0500HSTIV039,The Pound,Ramsey Road,S
+0500HSTIV072,The Busway St Ives Park and Ride,Cambridgeshire Guided Busway,NW
+0500HSTIV071,The Busway St Ives Park and Ride,Cambridgeshire Guided Busway,SE
+0500HSTIV074,The Busway Station Road,Station Road,SE
+0500HSTIV011,Cromwell Pl,The Quadrant,E
+0500ESTET008,July Lodge,London Road (A1304),SW
+0500ESTET007,July Lodge,London Road (A1304),NE
+0500SSWAV015,Rose and Crown Road,Boxworth End,S
+0500SSWAV013,The Farm,Boxworth End,N
+0500SSWAV005,Rose and Crown Road,Boxworth End,N
+0500SSWAV016,The Farm,Boxworth End,S
+0500SSWAV003,School Lane,High Street,S
+0500SSWAV004,School Lane,High Street,N
+0500SSWAV017,Wallman's Lane,High Street,S
+0500SSWAV014,Ramper Road,Middle Watch,N
+0500SSWAV018,Whitton Close,Middle Watch,S
+0500SSWAV012,Ramper Road,Middle Watch,S
+0500SSWAV009,Whitton Close,Middle Watch,N
+0500SSWAV006,Chequers Court,Station Road,SW
+0500SSWAV001,Chequers Court,Station Road,NE
+0500SSWAV021,The Busway Swavesey,Cambridgeshire Guided Busway,NW
+0500SSWAV020,The Busway Swavesey,Cambridgeshire Guided Busway,SE
+0500STADL002,High Street,Lower Road,W
+0500STADL001,High Street,Lower Road,E
+0500STEVE017,Marshall's Close,Cherry Hinton Road,N
+0500STEVE018,Marshall's Close,Cherry Hinton Road,S
+0500STEVE009,Ferndale,Fulbourn Road,SE
+0500STEVE003,Ferndale,Fulbourn Road,NW
+0500STEVE006,High Street,High Street,NW
+0500STEVE015,High Street,High Street,SE
+0500STEVE004,Sheppard Way,High Street,SE
+0500STEVE005,Sheppard Way,High Street,NW
+0500CCITY563,Glebe Farm Drive,Addenbrookes Road,W
+0500CCITY551,Hobson Avenue,Addenbrookes Road,W
+0500CCITY548,Whittle Avenue,Addenbrooke's Road,SW
+0500CCITY248,Trumpington Park-and-Ride,Hauxton Road,NE
+0500CCITY001,The Busway Trumpington Park-and-Ride,Park-and-Ride Site,
+0500CCITY514,The Busway Trumpington,Cambridgeshire Guided Busway,NE
+0500CCITY513,The Busway Trumpington,Cambridgeshire Guided Busway,SW
+0500SWATE027,Recreation Ground,Cambridge Road,SW
+0500SLAND012,Car Dyke Road,Car Dyke Road,W
+0500SWATE009,Pembroke Avenue,Denny End Road,E
+0500SWATE003,Barracks,Denny End Road,SE
+0500SWATE007,Winfold Road,Denny End Road,E
+0500SLAND016,Caravan Park,Ely Road,N
+0500SWATE023,Gibson Close,Greenside,S
+0500SWATE018,Waddelow Road,High Street,S
+0500SWIMP006,Cambridge Road,Cambridge Road,NE
+0500SWIMP003,Cambridge Road,Cambridge Road,SW
+0500SWIMP007,Cambridge Road,Cambridge Road,SW
+0500SWIMP005,Cambridge Road,Cambridge Road,NE
+0500SFULB038,Teasel Way,Yarrow Road,N
+0500SSWAV022,Buckingway Business Park,Boxworth Road,SW
+0500SSWAV023,Buckingway Business Park,Boxworth Road,NE
+390020183,Horse Racing Museum,High Street,NE
+390020182,Horse Racing Museum,High Street,SW
+390020191,White Lion,High Street,NE
+390020192,White Lion,High Street,SW
+390020334,The Guineas Bus Station,,
+4400CY0365,South Terminal Coach Station,Coach Station,N
+4400CY0375,North Terminal Bus Station,Coach Road,N
+490019793U,Stratford City Bus Station,,N
+9100PRSPBUS,Preston Park - London Road,-,

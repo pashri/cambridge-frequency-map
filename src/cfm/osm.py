@@ -126,8 +126,24 @@ def read_extract(*, path: Path, area: Box) -> Extract:
         points=points.drop(columns='nodes'),
         lines=lines,
         areas=areas.drop(columns='nodes'),
-        time=processor.header.get('timestamp'),
+        time=extract_time(path=path),
     )
+
+
+def extract_time(*, path: Path) -> str:
+    """Read when an extract was made.
+
+    Parameters
+    ----------
+    path : Path
+        An OpenStreetMap file.
+
+    Returns
+    -------
+    str
+        The time, or ``''`` if the file does not say.
+    """
+    return osmium.FileProcessor(str(path)).header.get('timestamp')
 
 
 def _features(*, processor: osmium.FileProcessor) -> Iterator[Feature]:

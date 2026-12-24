@@ -49,6 +49,30 @@ uv run cfm streets
 This reads the same extract and writes `data/build/streets.parquet`: the
 streets that buses can use, cut at every junction, with one row per edge.
 
+## Timetable
+
+```sh
+uv run cfm timetable
+```
+
+This reads the newest copy of all three sources and writes to `data/build/`:
+
+- `patterns.parquet`: one row per list of stops that a route serves, with its
+  trips on each day of the week
+- `stops.parquet`: the stops
+- `week.json`: the week used, and the versions of the timetable and the
+  OpenStreetMap extract
+
+The week is the first with no bank holiday, with Monday to Friday in term, and
+with the same local buses on Tuesday, Wednesday and Thursday.
+`config/terms.toml` holds Cambridgeshire's
+[school terms](https://www.cambridgeshire.gov.uk/residents/children-and-families/schools-learning/school-term-dates-closures).
+Name any day to use its week instead, if the timetable covers all of it:
+
+```sh
+uv run cfm timetable --week 2027-01-20
+```
+
 ## Test fixtures
 
 `tests/fixtures/*.osm.pbf` are small pieces of the OpenStreetMap extract.
@@ -61,6 +85,16 @@ uv run python scripts/make_fixtures.py osm
 They are © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright),
 available under the
 [Open Database Licence](https://opendatacommons.org/licenses/odbl/1-0/).
+
+`tests/fixtures/buses.zip` is a few routes of the bus timetable, and
+`tests/fixtures/naptan.csv` has their stops:
+
+```sh
+uv run python scripts/make_fixtures.py buses
+```
+
+They contain public sector information licensed under the
+[Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/).
 
 ## Checks
 

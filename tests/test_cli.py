@@ -1,4 +1,6 @@
 """Tests for the command line."""
+import json
+import shutil
 from collections.abc import Callable
 from datetime import date
 from http import HTTPStatus
@@ -6,6 +8,7 @@ from pathlib import Path
 from typing import Final
 
 import geopandas as gpd
+import pandas as pd
 import pytest
 import responses
 
@@ -131,3 +134,135 @@ def test_main_streets_nothing_stored(
         '--data', str(tmp_path), '--config', str(CONFIG), 'streets',
     ]) == 1
     assert 'osm: nothing stored' in caplog.text
+
+
+@pytest.fixture
+def _stored(
+    tmp_path: Path, south_pbf: Path, buses_zip: Path, naptan_csv: Path,
+) -> None:
+    """Store a copy of every source.
+
+    Parameters
+    ----------
+    tmp_path : Path
+        Folder of the data.
+    south_pbf : Path
+        A piece of OpenStreetMap.
+    buses_zip : Path
+        A piece of the bus timetable.
+    naptan_csv : Path
+        Its stops in NaPTAN.
+    """
+    for name, path in (
+        ('osm', south_pbf), ('buses', buses_zip), ('naptan', naptan_csv),
+    ):
+        assert main([
+            '--data', str(tmp_path), 'adopt', name, str(path),
+            '--date', '2026-12-23',
+        ]) == 0
+
+
+@pytest.mark.usefixtures('_stored')
+def test_main_timetable_writes_tables(tmp_path: Path) -> None:
+    """The timetable command writes the patterns, stops and week."""
+    assert main([
+        '--data', str(tmp_path), '--config', str(CONFIG), 'timetable',
+    ]) == 0
+    build = tmp_path / 'build'
+    week = json.loads((build / 'week.json').read_text(encoding='utf-8'))
+    assert week == {
+        'monday': '2027-01-04',
+        'feed_version': '20261223_053954',
+        'extract_time': '2026-12-22T21:21:12Z',
+    }
+    patterns = pd.read_parquet(build / 'patterns.parquet')
+    stops = gpd.read_parquet(build / 'stops.parquet')
+    assert set(patterns['stops'].explode()) <= set(stops['stop_id'])
+    assert stops.columns.tolist() == [
+        'stop_id', 'name', 'bearing', 'geometry',
+    ]
+
+
+@pytest.mark.usefixtures('_stored')
+def test_main_timetable_named_week(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Any day names its week, which is used with a warning."""
+    assert main([
+        '--data', str(tmp_path), '--config', str(CONFIG), 'timetable',
+        '--week', '2027-02-18',
+    ]) == 0
+    text = (tmp_path / 'build' / 'week.json').read_text(encoding='utf-8')
+    assert json.loads(text)['monday'] == '2027-02-15'
+    warnings = [
+        record.getMessage()
+        for record in caplog.records
+        if record.levelname == 'WARNING'
+    ]
+    assert len(warnings) == 1
+    assert 'not in term' in warnings[0]
+
+
+@pytest.mark.usefixtures('_stored')
+@pytest.mark.parametrize(
+    ('day', 'monday'),
+    [
+        ('2026-12-24', '2026-12-21'),
+        ('2027-10-04', '2027-10-04'),
+        ('2028-06-08', '2028-06-05'),
+    ],
+)
+def test_main_timetable_week_not_covered(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, day: str, monday: str,
+) -> None:
+    """A week the feed does not cover is refused and changes no table."""
+    arguments = [
+        '--data', str(tmp_path), '--config', str(CONFIG), 'timetable',
+    ]
+    assert main(arguments) == 0
+    build = tmp_path / 'build'
+    before = {path.name: path.read_bytes() for path in build.iterdir()}
+    caplog.clear()
+    assert main([*arguments, '--week', day]) == 1
+    assert [record.levelname for record in caplog.records] == ['ERROR']
+    for text in (monday, '2026-12-23', '2027-10-03'):
+        assert text in caplog.text
+    assert before == {
+        path.name: path.read_bytes() for path in build.iterdir()
+    }
+
+
+@pytest.mark.usefixtures('_stored')
+def test_main_timetable_last_week_covered(tmp_path: Path) -> None:
+    """A week that ends on the feed's last day is used."""
+    assert main([
+        '--data', str(tmp_path), '--config', str(CONFIG), 'timetable',
+        '--week', '2027-10-03',
+    ]) == 0
+
+
+@pytest.mark.usefixtures('_stored')
+def test_main_timetable_no_normal_week(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture,
+) -> None:
+    """With no normal week the command fails and points to --week."""
+    config = tmp_path / 'config'
+    config.mkdir()
+    shutil.copy(CONFIG / 'map.toml', config)
+    (config / 'terms.toml').write_text(
+        'terms = []\nbreaks = []\n', encoding='utf-8',
+    )
+    assert main([
+        '--data', str(tmp_path), '--config', str(config), 'timetable',
+    ]) == 1
+    assert '--week' in caplog.text
+
+
+def test_main_timetable_nothing_stored(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture,
+) -> None:
+    """With no sources the timetable command fails with a message."""
+    assert main([
+        '--data', str(tmp_path), '--config', str(CONFIG), 'timetable',
+    ]) == 1
+    assert 'nothing stored' in caplog.text

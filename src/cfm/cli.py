@@ -1,18 +1,48 @@
 """Command line of the map."""
 import argparse
+import json
 import logging
 from collections.abc import Sequence
-from datetime import date
+from dataclasses import dataclass
+from datetime import date, timedelta
 from pathlib import Path
 
 from cfm.basemap import build_base, find_places
-from cfm.osm import read_extract
-from cfm.settings import load_settings
+from cfm.osm import extract_time, read_extract
+from cfm.patterns import build_patterns
+from cfm.settings import Settings, load_settings
 from cfm.sheet import grown
 from cfm.sources import SourceError, SourceName, adopt, fetch, latest
 from cfm.streets import build_streets
+from cfm.timetable import Timetable, load_timetable
+from cfm.week import (
+    WeekError,
+    covers_week,
+    load_terms,
+    pick_week,
+    week_problems,
+)
 
 logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True, kw_only=True)
+class Job:
+    """What a build command works with.
+
+    Attributes
+    ----------
+    settings : Settings
+        The map's settings.
+    sources : dict[SourceName, Path]
+        Newest stored copy of each source the command reads.
+    build : Path
+        Folder for the tables. It exists.
+    """
+
+    settings: Settings
+    sources: dict[SourceName, Path]
+    build: Path
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -35,11 +65,21 @@ def main(argv: Sequence[str] | None = None) -> int:
     store = args.data / 'sources'
     if args.command == 'fetch':
         return _fetch(store=store, names=args.names or list(SourceName))
-    if args.command == 'base':
-        return _base(data=args.data, config=args.config)
-    if args.command == 'streets':
-        return _streets(data=args.data, config=args.config)
-    return _adopt(store=store, name=args.name, path=args.path, day=args.date)
+    if args.command == 'adopt':
+        return _adopt(
+            store=store, name=args.name, path=args.path, day=args.date,
+        )
+    try:
+        if args.command == 'base':
+            _base(data=args.data, config=args.config)
+        elif args.command == 'streets':
+            _streets(data=args.data, config=args.config)
+        else:
+            _timetable(data=args.data, config=args.config, day=args.week)
+    except (SourceError, WeekError) as error:
+        logger.error('%s', error)
+        return 1
+    return 0
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -75,6 +115,15 @@ def _parser() -> argparse.ArgumentParser:
     )
     commands.add_parser('base', help='build the base map layers')
     commands.add_parser('streets', help='build the street graph')
+    timing = commands.add_parser(
+        'timetable', help='build the stop patterns of one week',
+    )
+    timing.add_argument(
+        '--week',
+        type=date.fromisoformat,
+        metavar='YYYY-MM-DD',
+        help='any day of the week to use; the first normal one if left out',
+    )
     return parser
 
 
@@ -134,7 +183,38 @@ def _adopt(*, store: Path, name: SourceName, path: Path, day: date) -> int:
     return 0
 
 
-def _base(*, data: Path, config: Path) -> int:
+def _prepare(*, data: Path, config: Path, names: Sequence[SourceName]) -> Job:
+    """Gather what a build command works with.
+
+    Parameters
+    ----------
+    data : Path
+        Folder with the sources. Its ``build`` folder is made if needed.
+    config : Path
+        Folder of the map's settings.
+    names : Sequence[SourceName]
+        Sources the command reads.
+
+    Returns
+    -------
+    Job
+        The settings, the sources and the build folder.
+
+    Raises
+    ------
+    SourceError
+        If a source has no stored copy.
+    """
+    settings = load_settings(path=config / 'map.toml')
+    sources = {
+        name: latest(store=data / 'sources', name=name) for name in names
+    }
+    build = data / 'build'
+    build.mkdir(parents=True, exist_ok=True)
+    return Job(settings=settings, sources=sources, build=build)
+
+
+def _base(*, data: Path, config: Path) -> None:
     """Build the base map layers and the list of places.
 
     Parameters
@@ -143,36 +223,21 @@ def _base(*, data: Path, config: Path) -> int:
         Folder with the sources. The tables go in its ``build`` folder.
     config : Path
         Folder of the map's settings.
-
-    Returns
-    -------
-    int
-        1 when there is no extract to read, and 0 otherwise.
     """
-    settings = load_settings(path=config / 'map.toml')
-    try:
-        source = latest(store=data / 'sources', name=SourceName.OSM)
-    except SourceError as error:
-        logger.error('%s', error)
-        return 1
-    box = grown(box=settings.sheet.extent, margin=settings.base.margin)
-    extract = read_extract(path=source, area=box)
+    job = _prepare(data=data, config=config, names=[SourceName.OSM])
+    sheet, settings = job.settings.sheet, job.settings.base
+    box = grown(box=sheet.extent, margin=settings.margin)
+    extract = read_extract(path=job.sources[SourceName.OSM], area=box)
     base = build_base(
-        extract=extract,
-        box=box,
-        scale=settings.sheet.scale,
-        settings=settings.base,
+        extract=extract, box=box, scale=sheet.scale, settings=settings,
     )
-    places = find_places(extract=extract, box=box, settings=settings.base)
-    build = data / 'build'
-    build.mkdir(parents=True, exist_ok=True)
-    base.to_parquet(build / 'base.parquet')
-    places.to_parquet(build / 'places.parquet')
+    places = find_places(extract=extract, box=box, settings=settings)
+    base.to_parquet(job.build / 'base.parquet')
+    places.to_parquet(job.build / 'places.parquet')
     logger.info('base: %d layers, %d places', len(base), len(places))
-    return 0
 
 
-def _streets(*, data: Path, config: Path) -> int:
+def _streets(*, data: Path, config: Path) -> None:
     """Build the edges of the street graph.
 
     Parameters
@@ -181,25 +246,85 @@ def _streets(*, data: Path, config: Path) -> int:
         Folder with the sources. The table goes in its ``build`` folder.
     config : Path
         Folder of the map's settings.
+    """
+    job = _prepare(data=data, config=config, names=[SourceName.OSM])
+    settings = job.settings.streets
+    area = grown(box=job.settings.sheet.extent, margin=settings.margin)
+    extract = read_extract(path=job.sources[SourceName.OSM], area=area)
+    streets = build_streets(lines=extract.lines, settings=settings)
+    streets.to_parquet(job.build / 'streets.parquet')
+    logger.info('streets: %d edges', len(streets))
+
+
+def _timetable(*, data: Path, config: Path, day: date | None) -> None:
+    """Build the stop patterns of one week.
+
+    Parameters
+    ----------
+    data : Path
+        Folder with the sources. The tables go in its ``build`` folder.
+    config : Path
+        Folder of the map's settings.
+    day : date | None
+        A day of the week to use, or None to find the first normal week.
+    """
+    job = _prepare(data=data, config=config, names=list(SourceName))
+    timetable = load_timetable(
+        buses=job.sources[SourceName.BUSES],
+        naptan=job.sources[SourceName.NAPTAN],
+        extent=job.settings.sheet.extent,
+    )
+    monday = _choose_week(timetable=timetable, config=config, day=day)
+    patterns = build_patterns(timetable=timetable, monday=monday)
+    week = {
+        'monday': monday.isoformat(),
+        'feed_version': timetable.version,
+        'extract_time': extract_time(path=job.sources[SourceName.OSM]),
+    }
+    patterns.to_parquet(job.build / 'patterns.parquet')
+    timetable.stops.to_parquet(job.build / 'stops.parquet')
+    (job.build / 'week.json').write_text(
+        f'{json.dumps(week, indent=2)}\n', encoding='utf-8',
+    )
+    logger.info('timetable: week of %s, %d patterns', monday, len(patterns))
+
+
+def _choose_week(
+    *, timetable: Timetable, config: Path, day: date | None,
+) -> date:
+    """Take the week asked for, or find a normal one.
+
+    Parameters
+    ----------
+    timetable : Timetable
+        The timetable.
+    config : Path
+        Folder with the school terms.
+    day : date | None
+        A day of the week to use. What is not normal about it is logged.
 
     Returns
     -------
-    int
-        1 when there is no extract to read, and 0 otherwise.
+    date
+        The Monday.
+
+    Raises
+    ------
+    WeekError
+        If the timetable does not cover the whole week, or has no normal
+        one to find.
     """
-    settings = load_settings(path=config / 'map.toml')
-    try:
-        source = latest(store=data / 'sources', name=SourceName.OSM)
-    except SourceError as error:
-        logger.error('%s', error)
-        return 1
-    area = grown(
-        box=settings.sheet.extent, margin=settings.streets.margin,
-    )
-    extract = read_extract(path=source, area=area)
-    streets = build_streets(lines=extract.lines, settings=settings.streets)
-    build = data / 'build'
-    build.mkdir(parents=True, exist_ok=True)
-    streets.to_parquet(build / 'streets.parquet')
-    logger.info('streets: %d edges', len(streets))
-    return 0
+    terms = load_terms(path=config / 'terms.toml')
+    if day is None:
+        return pick_week(timetable=timetable, terms=terms)
+    monday = day - timedelta(days=day.weekday())
+    if not covers_week(timetable=timetable, monday=monday):
+        first, last = timetable.calendar.span
+        raise WeekError(
+            f'week of {monday}: the timetable covers {first} to {last}',
+        )
+    for problem in week_problems(
+        timetable=timetable, monday=monday, terms=terms,
+    ):
+        logger.warning('week of %s: %s', monday, problem)
+    return monday

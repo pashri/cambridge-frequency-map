@@ -1,11 +1,19 @@
 """Tests for reading and checking a timetable feed."""
 from collections.abc import Callable
+from datetime import date
 from pathlib import Path
 from typing import Final
 
 import pytest
 
-from cfm.gtfs import feed_problems, feed_version, read_table
+from cfm.gtfs import (
+    Calendar,
+    feed_problems,
+    feed_version,
+    load_calendar,
+    parse_time,
+    read_table,
+)
 
 ALL_ZERO_WEEKDAYS: Final[str] = (
     'service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,'
@@ -18,6 +26,23 @@ ONLY_REMOVALS: Final[str] = (
 ONLY_ADDITIONS: Final[str] = (
     'service_id,date,exception_type\nWK,20261224,1\n'
 )
+
+
+@pytest.fixture(scope='module')
+def fixture_calendar(buses_zip: Path) -> Calendar:
+    """Return the calendar of the timetable piece.
+
+    Parameters
+    ----------
+    buses_zip : Path
+        The piece.
+
+    Returns
+    -------
+    Calendar
+        The calendar.
+    """
+    return load_calendar(path=buses_zip)
 
 
 @pytest.mark.parametrize(
@@ -100,3 +125,87 @@ def test_feed_version(
 ) -> None:
     """The version is empty when the feed does not give one."""
     assert feed_version(path=make_feed(feed_info=feed_info)) == version
+
+
+@pytest.mark.parametrize(
+    ('value', 'seconds'),
+    [('00:00:00', 0), ('10:02:03', 36123), ('9:00:00', 32400)],
+)
+def test_parse_time(value: str, seconds: int) -> None:
+    """Hours, minutes and seconds all count."""
+    assert parse_time(value=value) == seconds
+
+
+def test_parse_time_after_midnight() -> None:
+    """Hours pass 23 on a trip that runs after midnight."""
+    assert parse_time(value='25:10:00') == 90600
+
+
+def test_services_on_weekday(make_feed: Callable[..., Path]) -> None:
+    """A service runs on the weekdays that are set."""
+    services = load_calendar(path=make_feed())
+    assert services.services_on(day=date(2026, 12, 4)) == {'WK'}
+    assert services.services_on(day=date(2026, 12, 5)) == frozenset()
+
+
+def test_services_on_end_date_is_inclusive(
+    make_feed: Callable[..., Path],
+) -> None:
+    """A service runs on its first and last dates, and not beyond."""
+    services = load_calendar(path=make_feed(calendar=(
+        'service_id,monday,tuesday,wednesday,thursday,friday,saturday,'
+        'sunday,start_date,end_date\n'
+        'WK,1,1,1,1,1,1,1,20261201,20261203\n'
+    )))
+    running = [
+        day
+        for day in range(1, 7)
+        if services.services_on(day=date(2026, 12, day))
+    ]
+    assert running == [1, 2, 3]
+    assert not services.services_on(day=date(2026, 11, 30))
+
+
+def test_services_on_removal_beats_calendar(
+    make_feed: Callable[..., Path],
+) -> None:
+    """A removed date does not run, and the next one does."""
+    services = load_calendar(path=make_feed(calendar_dates=ONLY_REMOVALS))
+    assert services.services_on(day=date(2026, 12, 25)) == frozenset()
+    assert services.services_on(day=date(2026, 12, 28)) == {'WK'}
+
+
+@pytest.mark.parametrize(
+    ('service', 'day'),
+    [
+        ('97', date(2027, 1, 5)),  # A2BR:75
+        ('35792', date(2026, 12, 28)),  # WHIP:U1
+    ],
+)
+def test_services_on_service_only_in_calendar_dates(
+    fixture_calendar: Calendar, service: str, day: date,
+) -> None:
+    """A service that only has added dates runs on them."""
+    assert service not in set(fixture_calendar.weeks['service_id'])
+    assert service in fixture_calendar.services_on(day=day)
+
+
+def test_services_on_no_calendar_table(
+    make_feed: Callable[..., Path],
+) -> None:
+    """Added dates are enough."""
+    services = load_calendar(
+        path=make_feed(calendar=None, calendar_dates=ONLY_ADDITIONS),
+    )
+    assert services.services_on(day=date(2026, 12, 24)) == {'WK'}
+    assert services.services_on(day=date(2026, 12, 25)) == frozenset()
+    assert services.span == (date(2026, 12, 24), date(2026, 12, 24))
+
+
+def test_calendar_span(make_feed: Callable[..., Path]) -> None:
+    """Added dates stretch the span and removed ones do not."""
+    services = load_calendar(path=make_feed(calendar_dates=(
+        'service_id,date,exception_type\n'
+        'WK,20261101,2\nXX,20270214,1\n'
+    )))
+    assert services.span == (date(2026, 12, 1), date(2027, 2, 14))

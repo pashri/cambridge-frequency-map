@@ -2,6 +2,8 @@
 import calendar
 import zipfile
 from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
 from typing import Final
 
@@ -14,8 +16,77 @@ CALENDAR_TABLES: Final[tuple[str, ...]] = ('calendar', 'calendar_dates')
 WEEKDAY_COLUMNS: Final[tuple[str, ...]] = tuple(
     day.name.lower() for day in calendar.Day
 )
+CALENDAR_COLUMNS: Final[tuple[str, ...]] = (
+    'service_id', *WEEKDAY_COLUMNS, 'start_date', 'end_date',
+)
+CHANGE_COLUMNS: Final[tuple[str, ...]] = (
+    'service_id', 'date', 'exception_type',
+)
+DATE_FORMAT: Final[str] = '%Y%m%d'
 RUNS: Final[str] = '1'
 ADDED: Final[str] = '1'
+SECONDS_PER_MINUTE: Final[int] = 60
+SECONDS_PER_HOUR: Final[int] = 3600
+
+
+@dataclass(frozen=True, kw_only=True)
+class Calendar:
+    """The days that each service runs.
+
+    Attributes
+    ----------
+    weeks : pd.DataFrame
+        Rows of ``calendar.txt``, as text.
+    changes : pd.DataFrame
+        Rows of ``calendar_dates.txt``, as text. A service can be here
+        and not in ``weeks``.
+    """
+
+    weeks: pd.DataFrame
+    changes: pd.DataFrame
+
+    @property
+    def span(self) -> tuple[date, date]:
+        """Return the first and last dates that the calendar covers.
+
+        Returns
+        -------
+        tuple[date, date]
+            Both dates are included.
+        """
+        added = self.changes['exception_type'].eq(ADDED)
+        dates = [
+            *self.weeks['start_date'],
+            *self.weeks['end_date'],
+            *self.changes.loc[added, 'date'],
+        ]
+        return date.fromisoformat(min(dates)), date.fromisoformat(max(dates))
+
+    def services_on(self, *, day: date) -> frozenset[str]:
+        """Find the services that run on a day.
+
+        Parameters
+        ----------
+        day : date
+            The day.
+
+        Returns
+        -------
+        frozenset[str]
+            Service ids.
+        """
+        text = day.strftime(DATE_FORMAT)
+        weekly = self.weeks.loc[
+            self.weeks[WEEKDAY_COLUMNS[day.weekday()]].eq(RUNS)
+            & self.weeks['start_date'].le(text)
+            & self.weeks['end_date'].ge(text),
+            'service_id',
+        ]
+        changes = self.changes[self.changes['date'].eq(text)]
+        added = changes['exception_type'].eq(ADDED)
+        return frozenset(weekly).difference(
+            changes.loc[~added, 'service_id'],
+        ).union(changes.loc[added, 'service_id'])
 
 
 def read_table(
@@ -104,6 +175,49 @@ def feed_version(*, path: Path) -> str:
         return ''
     rows = read_table(path=path, name='feed_info', columns=['feed_version'])
     return next(iter(rows['feed_version']), '')
+
+
+def parse_time(*, value: str) -> int:
+    """Convert a time of day to seconds.
+
+    Parameters
+    ----------
+    value : str
+        Time as ``HH:MM:SS``. The hour passes 23 after midnight.
+
+    Returns
+    -------
+    int
+        Seconds after midnight at the start of the service day.
+    """
+    hours, minutes, seconds = map(int, value.split(':'))
+    return hours * SECONDS_PER_HOUR + minutes * SECONDS_PER_MINUTE + seconds
+
+
+def load_calendar(*, path: Path) -> Calendar:
+    """Read the days that each service runs.
+
+    Parameters
+    ----------
+    path : Path
+        Feed zip. It can leave out one of the two calendar tables.
+
+    Returns
+    -------
+    Calendar
+        The calendar.
+    """
+    tables = _table_names(path=path)
+    weeks, changes = (
+        read_table(path=path, name=name, columns=columns)
+        if name in tables
+        else pd.DataFrame(columns=list(columns), dtype=str)
+        for name, columns in (
+            ('calendar', CALENDAR_COLUMNS),
+            ('calendar_dates', CHANGE_COLUMNS),
+        )
+    )
+    return Calendar(weeks=weeks, changes=changes)
 
 
 def _table_names(*, path: Path) -> set[str]:
