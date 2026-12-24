@@ -1,10 +1,16 @@
-"""Records of the files that a table was made from."""
+"""Records of what a table was made from."""
 import hashlib
 import json
-from collections.abc import Sequence
+from collections.abc import Iterator, Mapping, Sequence
+from contextlib import contextmanager
+from dataclasses import asdict
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from cfm.config import ConfigError
+
+if TYPE_CHECKING:
+    from _typeshed import DataclassInstance
 
 
 def digests(*, paths: Sequence[Path]) -> dict[str, str]:
@@ -26,18 +32,24 @@ def digests(*, paths: Sequence[Path]) -> dict[str, str]:
     }
 
 
-def take_record(*, paths: Sequence[Path]) -> dict[str, str]:
-    """Return the digests of the files that a command is about to read.
+def take_record(
+    *,
+    paths: Sequence[Path],
+    groups: Mapping[str, 'DataclassInstance'] | None = None,
+) -> dict[str, str]:
+    """Return the digests of what a command is about to read.
 
     Parameters
     ----------
     paths : Sequence[Path]
         The files. No two have the same name.
+    groups : Mapping[str, DataclassInstance] | None
+        Groups of settings by name.
 
     Returns
     -------
     dict[str, str]
-        The digests by file name.
+        The digests by file name, and by name of group in brackets.
 
     Raises
     ------
@@ -45,38 +57,54 @@ def take_record(*, paths: Sequence[Path]) -> dict[str, str]:
         If a file cannot be opened.
     """
     try:
-        return digests(paths=paths)
+        record = digests(paths=paths)
     except OSError as error:
         raise ConfigError(f'{error.filename}: {error.strerror}') from error
+    for name, group in (groups or {}).items():
+        text = json.dumps(asdict(group))
+        record[f'[{name}]'] = hashlib.sha256(text.encode()).hexdigest()
+    return record
 
 
-def write_record(*, record: dict[str, str], path: Path) -> None:
-    """Write digests as a JSON file.
+@contextmanager
+def recording(*, record: Mapping[str, str], path: Path) -> Iterator[None]:
+    """Write a record once the tables that it is of are written.
 
     Parameters
     ----------
-    record : dict[str, str]
-        Digests by file name.
+    record : Mapping[str, str]
+        The digests.
     path : Path
-        The file.
+        A JSON file. An old one is deleted first, so that none is left when
+        the tables are only partly written.
+
+    Yields
+    ------
+    None
+        Write the tables here.
     """
+    path.unlink(missing_ok=True)
+    yield
     path.write_text(f'{json.dumps(record, indent=2)}\n', encoding='utf-8')
 
 
-def stale(*, record: Path, paths: Sequence[Path]) -> bool:
-    """Decide if files have changed since their digests were written.
+def stale(*, path: Path, record: Mapping[str, str]) -> bool:
+    """Decide if something has changed since a record was written.
 
     Parameters
     ----------
-    record : Path
-        A JSON file of `digests`.
-    paths : Sequence[Path]
-        The files that the record is of.
+    path : Path
+        A JSON file from `recording`.
+    record : Mapping[str, str]
+        The digests as they are now.
 
     Returns
     -------
     bool
-        True when any digest differs, or when the record is of other files.
+        True when any digest differs, or when the file cannot be read.
     """
-    written = json.loads(record.read_text(encoding='utf-8'))
-    return bool(written != digests(paths=paths))
+    try:
+        written = json.loads(path.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return True
+    return bool(written != record)

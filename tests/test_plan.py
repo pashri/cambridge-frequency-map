@@ -168,6 +168,39 @@ def test_plan_view_areas_of_the_view(
     assert len(cloth.ribbons) == lines
 
 
+@pytest.mark.parametrize(('named', 'place', 'found'), [
+    ('hospital', MIDDLE, []),
+    ('hospital', Point(546000, 257000), [
+        'hospital: by_class "Middle": no street under 600 m has its middle '
+        'in it',
+    ]),
+    ('main', MIDDLE, [
+        'main: by_class "Middle": does nothing in this drawing',
+    ]),
+])
+def test_plan_view_reports_an_idle_area(
+    *,
+    by_name: dict[str, View],
+    one_street: LayoutTables,
+    map_settings: Settings,
+    named: str,
+    place: Point,
+    found: list[str],
+) -> None:
+    """An area that changes nothing is named, in the views it asks for."""
+    area = Area(name='Middle', centre=place, radius=50, views=(named,))
+    assert [
+        problem
+        for view in by_name.values()
+        for problem in plan_view(
+            view=view,
+            tables=one_street,
+            corrections=replace(NONE, areas=(area,)),
+            settings=map_settings,
+        )[1]
+    ] == found
+
+
 def test_plan_view_boxes_of_the_view(
     by_name: dict[str, View],
     make_network: Callable[..., Network],

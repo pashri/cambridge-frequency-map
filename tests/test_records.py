@@ -4,7 +4,8 @@ from pathlib import Path
 import pytest
 
 from cfm.config import ConfigError
-from cfm.records import digests, stale, take_record, write_record
+from cfm.records import digests, recording, stale, take_record
+from cfm.settings import InsetSettings
 
 
 def test_digests_by_file_name(tmp_path: Path) -> None:
@@ -25,13 +26,47 @@ def test_take_record_missing_file(tmp_path: Path) -> None:
     assert str(error.value) == f'{path}: No such file or directory'
 
 
-def test_write_record_is_read_by_stale(tmp_path: Path) -> None:
-    """A record is not stale until a file changes or is swapped."""
-    record, path, other = (tmp_path / name for name in 'rab')
+def test_take_record_of_groups(tmp_path: Path) -> None:
+    """A group has an entry of its own that changes with its values."""
+    path = tmp_path / 'a.txt'
     path.write_bytes(b'abc')
-    other.write_bytes(b'abc')
-    write_record(record=take_record(paths=[path]), path=record)
-    assert not stale(record=record, paths=[path])
-    assert stale(record=record, paths=[other])
-    path.write_bytes(b'abd')
-    assert stale(record=record, paths=[path])
+    one, other = (
+        take_record(paths=[path], groups={
+            'insets': InsetSettings(
+                scale=scale, centre=(0, 0, 1, 1), hospital=(0, 0, 1, 1),
+            ),
+        })
+        for scale in (1, 2)
+    )
+    assert list(one) == ['a.txt', '[insets]']
+    assert one['a.txt'] == other['a.txt']
+    assert one['[insets]'] != other['[insets]']
+
+
+def test_recording_is_read_by_stale(tmp_path: Path) -> None:
+    """A record is stale when it is of other digests."""
+    path = tmp_path / 'record.json'
+    with recording(record={'a': '1'}, path=path):
+        assert stale(path=path, record={'a': '1'})
+    assert not stale(path=path, record={'a': '1'})
+    assert stale(path=path, record={'a': '2'})
+    assert stale(path=path, record={'b': '1'})
+
+
+def test_recording_a_run_that_fails(tmp_path: Path) -> None:
+    """When writing the tables fails, not even the old record is left."""
+    path = tmp_path / 'record.json'
+    with recording(record={'a': '1'}, path=path):
+        pass
+    with pytest.raises(OSError, match='full'):
+        with recording(record={'a': '1'}, path=path):
+            raise OSError('full')
+    assert not path.exists()
+
+
+@pytest.mark.parametrize('data', [b'', b'{"a": "1', b'\xff', b'[]'])
+def test_stale_damaged_record(tmp_path: Path, data: bytes) -> None:
+    """A record that cannot be read is stale."""
+    path = tmp_path / 'record.json'
+    path.write_bytes(data)
+    assert stale(path=path, record={'a': '1'})

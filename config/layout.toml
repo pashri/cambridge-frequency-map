@@ -4,6 +4,10 @@
 name = "Mitcham's Corner"
 points = [[545189, 259453], [545319, 259494]]
 
+[[join]]
+name = "Trumpington Park & Ride"
+points = [[544341, 254261], [544251, 254237], [544197, 254229]]
+
 [[collapse]]
 name = "Quy Interchange"
 inside = [551497, 259643]
@@ -20,6 +24,14 @@ inside = [542149, 256809]
 name = "Round Church Street and Bridge Street"
 inside = [544920, 258802]
 
+[[collapse]]
+name = "Milton Park & Ride"
+inside = [547010, 262945]
+
+[[collapse]]
+name = "Cowley Park"
+inside = [546975, 261500]
+
 [[box]]
 name = "Drummer Street"
 label = ["Drummer", "Street"]
@@ -35,7 +47,13 @@ views = ["main", "hospital"]
 [[by_class]]
 name = "Around Drummer Street"
 centre = [545260, 258380]
-radius = 400
+radius = 560
+views = ["centre"]
+
+[[by_class]]
+name = "Hills Road and Lensfield Road"
+centre = [545630, 257570]
+radius = 340
 views = ["centre"]
 
 [[shared]]

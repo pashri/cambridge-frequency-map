@@ -12,10 +12,10 @@ from shapely import box
 
 from cfm.cli import main
 from cfm.network import Network, load_network
-from cfm.network_stage import network_inputs
 from cfm.records import stale
 from cfm.settings import Box
 from cfm.sheet import grown
+from cfm.stages import stage_record
 from cfm.tidy import build_network
 
 SVG: Final[str] = '{http://www.w3.org/2000/svg}'
@@ -119,23 +119,6 @@ def test_network_missing_layout(
     ]
 
 
-def test_stale_after_a_change(
-    tmp_path: Path, config: Path, fitted_store: list[str],
-) -> None:
-    """The record is stale once any file it was made from has changed."""
-    assert main([*fitted_store, 'network']) == 0
-    build = tmp_path / 'build'
-    record = build / 'network.json'
-    paths = network_inputs(build=build, config=config)
-    assert not stale(record=record, paths=paths)
-    for path in paths:
-        before = path.read_bytes()
-        path.write_bytes(before + b'\n')
-        assert stale(record=record, paths=paths)
-        path.write_bytes(before)
-    assert not stale(record=record, paths=paths)
-
-
 def test_stale_after_a_change_during_the_run(
     tmp_path: Path,
     config: Path,
@@ -163,6 +146,6 @@ def test_stale_after_a_change_during_the_run(
     assert main([*fitted_store, 'network']) == 0
     build = tmp_path / 'build'
     assert stale(
-        record=build / 'network.json',
-        paths=network_inputs(build=build, config=config),
+        path=build / 'network.json',
+        record=stage_record(name='network', build=build, config=config),
     )

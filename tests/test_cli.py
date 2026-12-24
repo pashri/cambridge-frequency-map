@@ -11,6 +11,7 @@ from datetime import date
 from http import HTTPStatus
 from pathlib import Path
 from typing import Final
+from zipfile import ZipFile
 
 import geopandas as gpd
 import pandas as pd
@@ -317,6 +318,31 @@ def test_main_paths_checks_relations(
     assert set(checks.loc[~checked, 'verdict']) == {'unchecked'}
 
 
+def test_paths_refuses_another_feed(
+    tmp_path: Path,
+    fitted_store: list[str],
+    buses_zip: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Shapes of a newer feed are not used for an older timetable."""
+    newer = tmp_path / 'sources' / 'buses' / '2026-12-30.zip'
+    with ZipFile(buses_zip) as old, ZipFile(newer, 'w') as new:
+        for name in old.namelist():
+            new.writestr(name, old.read(name).replace(
+                b'20261223_053954', b'20261230_053954',
+            ))
+    before = files_in(folder=tmp_path / 'build')
+    caplog.clear()
+    assert main([*fitted_store, 'paths']) == 1
+    assert [record.getMessage() for record in caplog.records] == [
+        'the timetable is from another feed than the newest download; '
+        'run cfm timetable',
+    ]
+    assert files_in(folder=tmp_path / 'build') == before
+    for command in ('timetable', 'paths'):
+        assert main([*fitted_store, command]) == 0
+
+
 @pytest.fixture
 def counted_store(fitted_store: list[str]) -> list[str]:
     """Run every command that comes before the drawings.
@@ -507,7 +533,8 @@ def test_build_runs_every_stage(
         'stops.parquet', 'patterns.parquet', 'week.json', 'steps.parquet',
         'calls.parquet', 'checks.parquet', 'times.parquet',
         'nodes.parquet', 'network.parquet', 'chains.parquet',
-        'network.json', 'counts.parquet', 'counts.json',
+        'network.json', 'counts.parquet', 'counts.json', 'base.json',
+        'streets.json', 'timetable.json', 'paths.json',
     }
     assert {
         'map.svg', 'centre.svg', 'hospital.svg', 'network.svg',
@@ -633,7 +660,10 @@ def test_main_command_without_a_stage(
     [
         ('paths', ['streets', 'timetable']),
         ('network', ['base', 'streets', 'timetable', 'paths']),
-        ('counts', ['streets', 'timetable', 'paths', 'network']),
+        (
+            'counts',
+            ['base', 'streets', 'timetable', 'paths', 'network'],
+        ),
         (
             'draw',
             ['base', 'streets', 'timetable', 'paths', 'network', 'counts'],
@@ -771,9 +801,9 @@ def test_build_bad_overrides_changes_no_table(
 @pytest.mark.parametrize(
     ('table', 'problem'),
     [
-        ('patterns', 'stop patterns'),
+        ('patterns', 'tables of paths are'),
         ('checks', 'stop patterns'),
-        ('streets', 'streets'),
+        ('streets', 'tables of paths are'),
     ],
 )
 def test_stage_with_tables_of_different_runs(

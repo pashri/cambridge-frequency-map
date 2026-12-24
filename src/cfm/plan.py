@@ -9,6 +9,7 @@ import shapely
 from shapely import Point
 
 from cfm.bundles import (
+    AREA_STREET,
     Turns,
     area_modes,
     build_weave,
@@ -18,7 +19,7 @@ from cfm.bundles import (
     own_strands,
     route_turns,
 )
-from cfm.corrections import Corrections
+from cfm.corrections import Area, Corrections
 from cfm.frequency import RANK, Frequency
 from cfm.hiding import hidden_parts
 from cfm.network import Network, StreetChain
@@ -127,9 +128,9 @@ def plan_view(
     -------
     tuple[Cloth, list[str]]
         The lines on paper, and one problem for each box that is not as
-        asked, each street whose lines changed after room was made for
-        them, each junction on the sheet where bundles overlap, and each
-        line on it that another hides.
+        asked, each area that changes nothing, each street whose lines
+        changed after room was made for them, each junction on the sheet
+        where bundles overlap, and each line on it that another hides.
     """
     kinds = _kinds(counts=tables.counts)
     ground, problems = _boxed(
@@ -171,6 +172,9 @@ def plan_view(
         )),
         sheet=view.sheet,
         settings=settings.lines,
+    )
+    problems += _idle_areas(
+        view=view, network=ground.network, areas=corrections.areas,
     )
     problems += _changes(network=ground.network, before=before, after=modes)
     problems += _overlaps(ground=ground, cloth=cloth, sheet=view.sheet)
@@ -275,6 +279,41 @@ def _modes(
     return turns, choose_modes(
         ground=ground, kinds=kinds, turns=turns, settings=settings.lines,
     )
+
+
+def _idle_areas(
+    *, view: View, network: Network, areas: Sequence[Area],
+) -> list[str]:
+    """Find the areas that do nothing in a drawing that they name.
+
+    Parameters
+    ----------
+    view : View
+        The drawing.
+    network : Network
+        The streets, as they are drawn.
+    areas : Sequence[Area]
+        The areas of every drawing.
+
+    Returns
+    -------
+    list[str]
+        One problem for each area, empty when fine.
+    """
+    problems = []
+    for area in areas:
+        if view.name not in area.views:
+            continue
+        if not view.own:
+            problem = 'does nothing in this drawing'
+        elif not any(area_modes(network=network, areas=[area]).values()):
+            problem = (
+                f'no street under {AREA_STREET:g} m has its middle in it'
+            )
+        else:
+            continue
+        problems.append(f'by_class "{area.name}": {problem}')
+    return problems
 
 
 def _roomy(

@@ -81,16 +81,15 @@ def merge_box(
     ground : Ground
         The ground.
     box : BusBox
-        The box. Each of its points stands for the nearest node that is
-        not a box yet.
+        The box. Each of its points stands for the nearest node.
     smooth : float
         Distance that a street is smoothed over when it moves, in metres.
 
     Returns
     -------
     tuple[Ground, list[str]]
-        The ground with the box, and one problem for each point that is
-        far from any node. When the box cannot be made, the ground stays
+        The ground with the box, and one problem for each point that adds
+        no node to it. When the box cannot be made, the ground stays
         as it was and the last problem says why.
     """
     nodes, problems = _box_nodes(ground=ground, box=box)
@@ -131,25 +130,33 @@ def _box_nodes(
     Returns
     -------
     tuple[list[int], list[str]]
-        The nodes, sorted, and one problem for each point with none.
+        The nodes, sorted, and one problem for each point that is far from
+        any, at another box, or at the node of an earlier point.
     """
-    nodes, problems = set(), []
+    nodes: set[int] = set()
+    problems = []
     for point in box.points:
+        place = f'{point.x:.0f}, {point.y:.0f}'
         gap, node = min(
             (
-                (place.distance(point), node)
-                for node, place in ground.network.nodes.items()
-                if node not in ground.boxes
+                (spot.distance(point), node)
+                for node, spot in ground.network.nodes.items()
             ),
             default=(np.inf, 0),
         )
-        if gap <= BOX_REACH:
-            nodes.add(node)
-        else:
-            problems.append(
-                f'box "{box.name}": no junction within {BOX_REACH:g} m of '
-                f'{point.x:.0f}, {point.y:.0f}',
+        if gap > BOX_REACH:
+            problem = f'no junction within {BOX_REACH:g} m of {place}'
+        elif node in ground.boxes:
+            problem = f'the junction at {place} is in another box'
+        elif node in nodes:
+            problem = (
+                f'the point {place} is at the same junction as another of '
+                'its points'
             )
+        else:
+            nodes.add(node)
+            continue
+        problems.append(f'box "{box.name}": {problem}')
     return sorted(nodes), problems
 
 

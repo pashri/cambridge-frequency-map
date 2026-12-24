@@ -32,8 +32,17 @@ Leave out `--refresh` to build from the stored sources. The same sources and
 settings give the same files. Add `--week` with any day to use the week it is
 in, as for `timetable` below.
 
-Each stage is also a command of its own. One that lacks a table says which
-command to run first.
+Each stage is also a command of its own, and writes a record of the settings
+and tables that it read, such as `data/build/paths.json`. When a table is
+missing, or a settings file or an earlier table has changed since, the later
+commands stop and name the first command to run again. Run that one and try
+again, until nothing is named. For `map.toml`, `base`, `streets`, `timetable`
+and `paths` only ask to run again when a group that they read has changed.
+`network` and `counts` ask after any change to it.
+
+New downloads do not make a table out of date. Run `build` to use them. `paths`
+needs the bus timetable that `timetable` read, so after a newer one is stored it
+stops and says to run `timetable` first.
 
 ## Settings
 
@@ -119,7 +128,7 @@ routes = ["A2BR:114", "STCB:114"]
   at its edge. `points` has a point within 60 m of each junction, and `label`
   has the lines of the text.
 - `[[by_class]]` gives each class one line, not each route, on the streets under
-  500 m whose middle is within `radius` metres of `centre`. It is for the
+  600 m whose middle is within `radius` metres of `centre`. It is for the
   insets: the main map chooses for itself.
 - `[[shared]]` counts several routes as one, under the name of the first.
   `routes` has the operator's code and the route number of each.
@@ -201,6 +210,8 @@ Name any day to use its week instead, if the timetable covers all of it:
 uv run cfm timetable --week 2027-01-20
 ```
 
+Give the same day each time you run it, or it goes back to its own choice.
+
 ## Paths
 
 ```sh
@@ -243,7 +254,6 @@ follows. It writes to `data/build/`:
 - `nodes.parquet`: the junctions, and the places where routes end or turn back
 - `network.parquet`: the merged streets, each between two nodes
 - `chains.parquet`: the merged streets of each path, in order of travel
-- `network.json`: a digest of each table and settings file that these depend on
 
 It also writes a page to check them by eye, `data/out/network.svg`:
 
@@ -268,7 +278,6 @@ writes to `data/build/`:
 
 - `counts.parquet`: one row per merged street and route, with its buses an hour
   and its class there
-- `counts.json`: a digest of the tables and settings files that these depend on
 
 A bus counts on a street when it is halfway along it between the hours of
 `band` in `config/map.toml`, at a time worked out from its stops on either
@@ -288,8 +297,7 @@ class of the best street.
 
 The command names each street that no route runs on, by the easting and
 northing of its middle, and warns of any `[[shared]]` route that is not in the
-timetable. When a file that the network was made from has changed, it stops and
-says to run `network` first.
+timetable.
 
 ## Map
 
@@ -313,22 +321,22 @@ one.
 
 The lines of a street are in the order that makes the fewest cross at the
 junctions. Short streets between wide bundles are made longer or left out, so
-near busy junctions the lines are up to 3 mm from the street.
+near busy junctions the lines are a few mm from the street, and up to about
+14 mm in the insets.
 
 Every line in a drawing has its class as its `class`, and its routes as its
 `data-routes`.
 
-The command warns of these, each with the drawing and the easting and northing:
+The command warns of these, each with the drawing and the name or the easting
+and northing:
 
-- a box that it cannot make
+- a box that it cannot make, or a point that adds no junction to its box
+- a `[[by_class]]` area with no street in it, or in the main map
 - a junction where the bundles of two streets still overlap
 - a street whose lines changed after room was made for them
 - a line that hides a part of another for more than 3 mm, with the routes of
   both; lines that join, that cross at 20 degrees or more, or that are under a
   box do not count
-
-When a table or a settings file has changed since `network` or `counts` ran, the
-command stops and says which to run.
 
 ## Proof sheet
 

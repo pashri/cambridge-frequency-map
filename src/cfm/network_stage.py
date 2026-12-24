@@ -18,10 +18,11 @@ from cfm.network import (
     route_pieces,
     save_network,
 )
-from cfm.records import take_record, write_record
+from cfm.records import recording
 from cfm.settings import Box, Settings, load_settings
 from cfm.sheet import grown, sheet_from
 from cfm.skeleton import centre_lines
+from cfm.stages import stage_record
 from cfm.tidy import build_network, route_points
 
 logger = logging.getLogger(__name__)
@@ -39,7 +40,7 @@ def run_network(*, data: Path, config: Path) -> None:
         Folder of the map's settings and the corrections.
     """
     build = data / 'build'
-    record = take_record(paths=network_inputs(build=build, config=config))
+    record = stage_record(name='network', build=build, config=config)
     settings = load_settings(path=config / 'map.toml')
     corrections = load_corrections(path=config / 'layout.toml')
     tables = load_drawable(folder=build)
@@ -68,30 +69,6 @@ def run_network(*, data: Path, config: Path) -> None:
         'network: %d nodes, %d streets, %d pieces of route; wrote %s',
         len(network.nodes), len(network.streets), len(chains), path,
     )
-
-
-def network_inputs(*, build: Path, config: Path) -> list[Path]:
-    """List the files that the network is made from.
-
-    Parameters
-    ----------
-    build : Path
-        Folder of the tables.
-    config : Path
-        Folder of the map's settings and the corrections.
-
-    Returns
-    -------
-    list[Path]
-        The files that ``network.json`` has the digests of.
-    """
-    return [
-        build / 'streets.parquet',
-        build / 'steps.parquet',
-        build / 'calls.parquet',
-        config / 'layout.toml',
-        config / 'map.toml',
-    ]
 
 
 def _used_streets(*, tables: Tables, area: Box) -> gpd.GeoDataFrame:
@@ -185,6 +162,6 @@ def _write_network(
     build : Path
         Folder of the tables.
     """
-    save_network(network=network, folder=build)
-    chain_table(chains=chains).to_parquet(build / 'chains.parquet')
-    write_record(record=record, path=build / 'network.json')
+    with recording(record=record, path=build / 'network.json'):
+        save_network(network=network, folder=build)
+        chain_table(chains=chains).to_parquet(build / 'chains.parquet')

@@ -42,7 +42,8 @@ def test_counts_writes_table_and_digests(
     record = json.loads((build / 'counts.json').read_text(encoding='utf-8'))
     assert set(record) == {
         'chains.parquet', 'times.parquet', 'patterns.parquet',
-        'steps.parquet', 'map.toml', 'layout.toml',
+        'steps.parquet', 'calls.parquet', 'streets.parquet', 'map.toml',
+        'layout.toml',
     }
 
 

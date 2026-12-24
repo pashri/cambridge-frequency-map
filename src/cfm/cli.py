@@ -15,11 +15,12 @@ from cfm.basemap import build_base, find_places
 from cfm.config import ConfigError
 from cfm.corrections import load_corrections
 from cfm.counts import route_keys
-from cfm.counts_stage import counts_inputs, run_counts
+from cfm.counts_stage import run_counts
 from cfm.drawing import TableError, load_drawable, write_svg
+from cfm.gtfs import feed_version
 from cfm.linework import draw_map
 from cfm.network import chains_from, load_network
-from cfm.network_stage import network_inputs, run_network
+from cfm.network_stage import run_network
 from cfm.order import OrderError
 from cfm.osm import extract_time, read_extract
 from cfm.overrides import load_overrides, override_problems
@@ -34,11 +35,12 @@ from cfm.paths import (
 from cfm.patterns import build_patterns
 from cfm.plan import LayoutTables, plan_view, views
 from cfm.proof import write_proof
-from cfm.records import stale
+from cfm.records import recording
 from cfm.relations import Check, check_path, read_relations, run_edges
 from cfm.settings import Settings, load_settings
 from cfm.sheet import grown
 from cfm.sources import SourceError, SourceName, adopt, fetch, latest
+from cfm.stages import input_problems, stage_record
 from cfm.streets import build_streets, load_graph
 from cfm.times import build_times
 from cfm.timetable import Timetable, load_shapes, load_timetable
@@ -50,25 +52,6 @@ from cfm.week import (
     week_problems,
 )
 
-TABLES: Final[dict[str, tuple[str, ...]]] = {  # files by command
-    'base': ('base.parquet', 'places.parquet'),
-    'streets': ('streets.parquet',),
-    'timetable': (
-        'patterns.parquet', 'times.parquet', 'stops.parquet', 'week.json',
-    ),
-    'paths': ('steps.parquet', 'calls.parquet', 'checks.parquet'),
-    'network': (
-        'nodes.parquet', 'network.parquet', 'chains.parquet', 'network.json',
-    ),
-    'counts': ('counts.parquet', 'counts.json'),
-}
-INPUTS: Final[dict[str, tuple[str, ...]]] = {  # commands to run before
-    'paths': ('streets', 'timetable'),
-    'network': ('base', 'streets', 'timetable', 'paths'),
-    'counts': ('streets', 'timetable', 'paths', 'network'),
-    'draw': tuple(TABLES),
-    'proof': ('base', 'streets', 'timetable', 'paths'),
-}
 DRAWINGS: Final[dict[str, str]] = {  # files by view
     'main': 'map.svg',
     'centre': 'centre.svg',
@@ -90,11 +73,14 @@ class Job:
         Newest stored copy of each source the command reads.
     build : Path
         Folder for the tables. It exists.
+    record : dict[str, str]
+        Digests of what the command reads, from before it did.
     """
 
     settings: Settings
     sources: dict[SourceName, Path]
     build: Path
+    record: dict[str, str]
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -115,14 +101,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     args = _parser().parse_args(argv)
     store = args.data / 'sources'
-    problems = _input_problems(
-        build=args.data / 'build', command=args.command,
-    )
-    for problem in problems:
-        logger.error('%s: %s', args.command, problem)
-    if problems:
-        return 1
     try:
+        problems = input_problems(
+            command=args.command,
+            build=args.data / 'build',
+            config=args.config,
+        )
+        for problem in problems:
+            logger.error('%s: %s', args.command, problem)
+        if problems:
+            return 1
         match args.command:
             case 'fetch':
                 return _fetch(
@@ -256,32 +244,6 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _input_problems(*, build: Path, command: str) -> list[str]:
-    """Find the tables that a command needs and that are not there.
-
-    Parameters
-    ----------
-    build : Path
-        Folder of the tables.
-    command : str
-        The command.
-
-    Returns
-    -------
-    list[str]
-        One problem per command to run first, empty when fine.
-    """
-    missing = {
-        name: [file for file in TABLES[name] if not (build / file).is_file()]
-        for name in INPUTS.get(command, ())
-    }
-    return [
-        f'no {", ".join(files)}; run cfm {name}'
-        for name, files in missing.items()
-        if files
-    ]
-
-
 def _fetch(*, store: Path, names: Sequence[SourceName]) -> int:
     """Download sources.
 
@@ -338,11 +300,15 @@ def _adopt(*, store: Path, name: SourceName, path: Path, day: date) -> int:
     return 0
 
 
-def _prepare(*, data: Path, config: Path, names: Sequence[SourceName]) -> Job:
+def _prepare(
+    *, stage: str, data: Path, config: Path, names: Sequence[SourceName],
+) -> Job:
     """Gather what a build command works with.
 
     Parameters
     ----------
+    stage : str
+        The command.
     data : Path
         Folder with the sources. Its ``build`` folder is made if needed.
     config : Path
@@ -353,20 +319,23 @@ def _prepare(*, data: Path, config: Path, names: Sequence[SourceName]) -> Job:
     Returns
     -------
     Job
-        The settings, the sources and the build folder.
+        The settings, the sources, the build folder and the record.
 
     Raises
     ------
     SourceError
         If a source has no stored copy.
     """
+    build = data / 'build'
+    record = stage_record(name=stage, build=build, config=config)
     settings = load_settings(path=config / 'map.toml')
     sources = {
         name: latest(store=data / 'sources', name=name) for name in names
     }
-    build = data / 'build'
     build.mkdir(parents=True, exist_ok=True)
-    return Job(settings=settings, sources=sources, build=build)
+    return Job(
+        settings=settings, sources=sources, build=build, record=record,
+    )
 
 
 def _base(*, data: Path, config: Path) -> None:
@@ -379,7 +348,9 @@ def _base(*, data: Path, config: Path) -> None:
     config : Path
         Folder of the map's settings.
     """
-    job = _prepare(data=data, config=config, names=[SourceName.OSM])
+    job = _prepare(
+        stage='base', data=data, config=config, names=[SourceName.OSM],
+    )
     sheet, settings = job.settings.sheet, job.settings.base
     box = grown(box=sheet.extent, margin=settings.margin)
     extract = read_extract(path=job.sources[SourceName.OSM], area=box)
@@ -387,8 +358,9 @@ def _base(*, data: Path, config: Path) -> None:
         extract=extract, box=box, scale=sheet.scale, settings=settings,
     )
     places = find_places(extract=extract, box=box, settings=settings)
-    base.to_parquet(job.build / 'base.parquet')
-    places.to_parquet(job.build / 'places.parquet')
+    with recording(record=job.record, path=job.build / 'base.json'):
+        base.to_parquet(job.build / 'base.parquet')
+        places.to_parquet(job.build / 'places.parquet')
     logger.info('base: %d layers, %d places', len(base), len(places))
 
 
@@ -402,12 +374,15 @@ def _streets(*, data: Path, config: Path) -> None:
     config : Path
         Folder of the map's settings.
     """
-    job = _prepare(data=data, config=config, names=[SourceName.OSM])
+    job = _prepare(
+        stage='streets', data=data, config=config, names=[SourceName.OSM],
+    )
     settings = job.settings.streets
     area = grown(box=job.settings.sheet.extent, margin=settings.margin)
     extract = read_extract(path=job.sources[SourceName.OSM], area=area)
     streets = build_streets(lines=extract.lines, settings=settings)
-    streets.to_parquet(job.build / 'streets.parquet')
+    with recording(record=job.record, path=job.build / 'streets.json'):
+        streets.to_parquet(job.build / 'streets.parquet')
     logger.info('streets: %d edges', len(streets))
 
 
@@ -423,7 +398,12 @@ def _timetable(*, data: Path, config: Path, day: date | None) -> None:
     day : date | None
         A day of the week to use, or None to find the first normal week.
     """
-    job = _prepare(data=data, config=config, names=list(SourceName))
+    job = _prepare(
+        stage='timetable',
+        data=data,
+        config=config,
+        names=list(SourceName),
+    )
     timetable, monday = _load_week(job=job, config=config, day=day)
     _write_week(job=job, timetable=timetable, monday=monday)
 
@@ -476,12 +456,13 @@ def _write_week(*, job: Job, timetable: Timetable, monday: date) -> None:
         'feed_version': timetable.version,
         'extract_time': extract_time(path=job.sources[SourceName.OSM]),
     }
-    patterns.to_parquet(job.build / 'patterns.parquet')
-    times.to_parquet(job.build / 'times.parquet')
-    timetable.stops.to_parquet(job.build / 'stops.parquet')
-    (job.build / 'week.json').write_text(
-        f'{json.dumps(week, indent=2)}\n', encoding='utf-8',
-    )
+    with recording(record=job.record, path=job.build / 'timetable.json'):
+        patterns.to_parquet(job.build / 'patterns.parquet')
+        times.to_parquet(job.build / 'times.parquet')
+        timetable.stops.to_parquet(job.build / 'stops.parquet')
+        (job.build / 'week.json').write_text(
+            f'{json.dumps(week, indent=2)}\n', encoding='utf-8',
+        )
     logger.info('timetable: week of %s, %d patterns', monday, len(patterns))
 
 
@@ -536,10 +517,27 @@ def _paths(*, data: Path, config: Path) -> None:
         ``timetable`` commands in its ``build`` folder.
     config : Path
         Folder of the map's settings and the overrides.
+
+    Raises
+    ------
+    TableError
+        If the timetable was not made from the newest feed. Another feed
+        can have other shapes under the same ids.
     """
     job = _prepare(
-        data=data, config=config, names=[SourceName.OSM, SourceName.BUSES],
+        stage='paths',
+        data=data,
+        config=config,
+        names=[SourceName.OSM, SourceName.BUSES],
     )
+    week = json.loads((job.build / 'week.json').read_text(encoding='utf-8'))
+    if week['feed_version'] != feed_version(
+        path=job.sources[SourceName.BUSES],
+    ):
+        raise TableError(
+            'the timetable is from another feed than the newest download; '
+            'run cfm timetable',
+        )
     patterns = pd.read_parquet(job.build / 'patterns.parquet')
     overrides = load_overrides(path=config / 'overrides.toml')
     for problem in override_problems(overrides=overrides, patterns=patterns):
@@ -573,8 +571,6 @@ def _paths(*, data: Path, config: Path) -> None:
     ):
         logger.warning('%s', problem)
     steps, calls = path_tables(paths=paths, graph=fitter.graph)
-    steps.to_parquet(job.build / 'steps.parquet')
-    calls.to_parquet(job.build / 'calls.parquet')
     checks = check_table(
         paths=paths,
         checks=_checks(
@@ -583,7 +579,10 @@ def _paths(*, data: Path, config: Path) -> None:
             edges=run_edges(steps=steps, streets=fitter.graph.edges),
         ),
     )
-    checks.to_parquet(job.build / 'checks.parquet')
+    with recording(record=job.record, path=job.build / 'paths.json'):
+        steps.to_parquet(job.build / 'steps.parquet')
+        calls.to_parquet(job.build / 'calls.parquet')
+        checks.to_parquet(job.build / 'checks.parquet')
     logger.info(
         'paths: %d patterns, %d guessed, %d with problems',
         len(paths),
@@ -644,7 +643,6 @@ def _draw(*, data: Path, config: Path) -> None:
     tables = load_drawable(folder=data / 'build')
     layout = _layout_tables(
         build=data / 'build',
-        config=config,
         routes=route_keys(
             patterns=tables.patterns, shared=corrections.shared,
         ),
@@ -669,17 +667,13 @@ def _draw(*, data: Path, config: Path) -> None:
         logger.info('draw: wrote %s', path)
 
 
-def _layout_tables(
-    *, build: Path, config: Path, routes: dict[str, str],
-) -> LayoutTables:
-    """Load the network and the counts, if they are up to date.
+def _layout_tables(*, build: Path, routes: dict[str, str]) -> LayoutTables:
+    """Load the network and the counts.
 
     Parameters
     ----------
     build : Path
         Folder of the tables.
-    config : Path
-        Folder of the map's settings and the corrections.
     routes : dict[str, str]
         Route of each pattern.
 
@@ -687,26 +681,7 @@ def _layout_tables(
     -------
     LayoutTables
         The tables.
-
-    Raises
-    ------
-    TableError
-        If a file that they were made from has changed.
     """
-    for record, inputs, problem in (
-        (
-            'network.json',
-            network_inputs(build=build, config=config),
-            'the network is out of date; run cfm network',
-        ),
-        (
-            'counts.json',
-            counts_inputs(build=build, config=config),
-            'the counts are out of date; run cfm counts',
-        ),
-    ):
-        if stale(record=build / record, paths=inputs):
-            raise TableError(problem)
     return LayoutTables(
         network=load_network(folder=build),
         chains=tuple(chains_from(
@@ -767,7 +742,9 @@ def _build(
     names = list(SourceName)
     if refresh and _fetch(store=data / 'sources', names=names):
         return 1
-    job = _prepare(data=data, config=config, names=names)
+    job = _prepare(
+        stage='timetable', data=data, config=config, names=names,
+    )
     timetable, monday = _load_week(job=job, config=config, day=day)
     _base(data=data, config=config)
     _streets(data=data, config=config)

@@ -15,12 +15,11 @@ from cfm.counts import (
     route_keys,
     shared_problems,
 )
-from cfm.drawing import TableError, pattern_problems
 from cfm.frequency import Frequency
 from cfm.network import load_network
-from cfm.network_stage import network_inputs
-from cfm.records import stale, take_record, write_record
+from cfm.records import recording
 from cfm.settings import Settings, load_settings
+from cfm.stages import stage_record
 
 COLUMNS: Final[list[str]] = ['street', 'route', 'hourly', 'kind']
 
@@ -37,27 +36,12 @@ def run_counts(*, data: Path, config: Path) -> None:
         goes too.
     config : Path
         Folder of the map's settings and the corrections.
-
-    Raises
-    ------
-    TableError
-        If the network was made from other files, or the paths were fitted
-        to other stop patterns.
     """
     build = data / 'build'
-    record = take_record(paths=counts_inputs(build=build, config=config))
+    record = stage_record(name='counts', build=build, config=config)
     settings = load_settings(path=config / 'map.toml')
     shared = load_corrections(path=config / 'layout.toml').shared
     patterns = pd.read_parquet(build / 'patterns.parquet')
-    checks = pd.read_parquet(build / 'checks.parquet')
-    problems = pattern_problems(checks=checks, patterns=patterns)
-    if problems:
-        raise TableError(f'{", ".join(problems)}; run cfm paths')
-    if stale(
-        record=build / 'network.json',
-        paths=network_inputs(build=build, config=config),
-    ):
-        raise TableError('the network is out of date; run cfm network')
     for problem in shared_problems(patterns=patterns, shared=shared):
         logger.warning('%s', problem)
     counts = _counted(
@@ -66,34 +50,9 @@ def run_counts(*, data: Path, config: Path) -> None:
         routes=route_keys(patterns=patterns, shared=shared),
         settings=settings,
     )
-    counts[COLUMNS].to_parquet(build / 'counts.parquet')
-    write_record(record=record, path=build / 'counts.json')
+    with recording(record=record, path=build / 'counts.json'):
+        counts[COLUMNS].to_parquet(build / 'counts.parquet')
     _report(counts=counts, build=build)
-
-
-def counts_inputs(*, build: Path, config: Path) -> list[Path]:
-    """List the files that the counts are made from.
-
-    Parameters
-    ----------
-    build : Path
-        Folder of the tables.
-    config : Path
-        Folder of the map's settings and the corrections.
-
-    Returns
-    -------
-    list[Path]
-        The files that ``counts.json`` has the digests of.
-    """
-    return [
-        build / 'chains.parquet',
-        build / 'times.parquet',
-        build / 'patterns.parquet',
-        build / 'steps.parquet',
-        config / 'map.toml',
-        config / 'layout.toml',
-    ]
 
 
 def _counted(

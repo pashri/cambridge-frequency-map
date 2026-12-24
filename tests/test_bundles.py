@@ -569,7 +569,7 @@ def test_area_modes(make_network: NetworkMaker) -> None:
     """Short streets with their middle in the circle are by class."""
     network = make_network(
         nodes={
-            0: (0, 0), 1: (400, 0), 2: (0, 499), 3: (0, -500), 4: (404, 0),
+            0: (0, 0), 1: (400, 0), 2: (0, 599), 3: (0, -600), 4: (404, 0),
             5: (802, 0), 6: (0, 900),
         },
         streets={

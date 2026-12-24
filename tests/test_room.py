@@ -441,6 +441,21 @@ def test_merge_box_far_point_is_a_problem(station: Ground) -> None:
     assert not faults(ground=ground)
 
 
+def test_merge_box_two_points_at_one_node_is_a_problem(
+    station: Ground,
+) -> None:
+    """A point at a junction that the box has already is named."""
+    ground, problems = merge_box(
+        ground=station, box=box_at(places=[(0, 0), (60, 0), (55, 5)]),
+        smooth=SMOOTH,
+    )
+    assert problems == [
+        'box "Bus Station": the point 55, 5 is at the same junction as '
+        'another of its points',
+    ]
+    assert ground.boxes == {0: LABEL}
+
+
 @pytest.mark.parametrize('places', [
     [(0, 0), (30, 560)],
     [(0, 0), (5, 0)],
@@ -475,16 +490,18 @@ def test_merge_box_with_a_long_street_inside_is_a_problem(
 
 
 def test_merge_box_leaves_another_box(station: Ground) -> None:
-    """The node of one box is not taken into the next."""
+    """A point at another box is named, and takes no other node instead."""
     first, _ = merge_box(
         ground=station, box=box_at(places=[(0, 0), (0, 60)]),
         smooth=SMOOTH,
     )
     ground, problems = merge_box(
-        ground=first, box=box_at(places=[(0, 30), (60, 0), (60, 60)]),
+        ground=first, box=box_at(places=[(20, 20), (60, 0), (60, 60)]),
         smooth=SMOOTH,
     )
-    assert len(problems) == 1
+    assert problems == [
+        'box "Bus Station": the junction at 20, 20 is in another box',
+    ]
     assert set(ground.boxes) == {0, 1}
     assert not faults(ground=ground)
 
