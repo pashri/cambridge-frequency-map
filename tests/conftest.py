@@ -1,15 +1,25 @@
 """Shared fixtures: small timetable feeds and pieces of OpenStreetMap."""
 import io
 import zipfile
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping, Sequence
 from pathlib import Path
 from typing import Final
 
+import geopandas as gpd
 import pytest
+from shapely import LineString, Point
 
-from cfm.osm import Extract, read_extract
-from cfm.settings import BaseSettings, Box, load_settings
+from cfm.osm import GRID, Extract, read_extract
+from cfm.settings import (
+    BaseSettings,
+    Box,
+    Settings,
+    StopSettings,
+    StreetSettings,
+    load_settings,
+)
 from cfm.sheet import to_grid
+from cfm.streets import Graph, build_streets, load_graph
 from cfm.timetable import Timetable, load_timetable
 
 CONFIG: Final[Path] = Path(__file__).parents[1] / 'config'
@@ -124,6 +134,71 @@ def grid_box(*, west: float, south: float, east: float, north: float) -> Box:
     )
 
 
+def graph_of_streets(
+    *,
+    nodes: Mapping[int, tuple[float, float]],
+    streets: Sequence[tuple[int, int, bool]],
+    area: Box,
+    folder: Path,
+    guideway: Collection[tuple[int, int]] = (),
+) -> Graph:
+    """Make a graph of straight main roads.
+
+    Parameters
+    ----------
+    nodes : Mapping[int, tuple[float, float]]
+        Position by node id.
+    streets : Sequence[tuple[int, int, bool]]
+        Start, end and whether a bus can also go from end to start. The
+        edge ids are ``<start>-<end>``.
+    area : Box
+        Ground that routes are fitted in.
+    folder : Path
+        Where the table goes.
+    guideway : Collection[tuple[int, int]]
+        Start and end of the streets that are guideway instead.
+
+    Returns
+    -------
+    Graph
+        The graph, with its edges in the order given.
+    """
+    path = folder / 'streets.parquet'
+    gpd.GeoDataFrame(
+        [
+            {
+                'edge_id': f'{start}-{end}',
+                'start': start,
+                'end': end,
+                'kind': (
+                    'bus_guideway'
+                    if (start, end) in guideway
+                    else 'secondary'
+                ),
+                'forward': True,
+                'backward': both_ways,
+                'factor': 1.0,
+                'geometry': LineString([nodes[start], nodes[end]]),
+            }
+            for start, end, both_ways in streets
+        ],
+        crs=GRID,
+    ).to_parquet(path)
+    return load_graph(path=path, area=area)
+
+
+@pytest.fixture(scope='session')
+def map_settings() -> Settings:
+    """Return every setting of map.toml.
+
+    Returns
+    -------
+    Settings
+        The settings.
+    """
+    return load_settings(path=CONFIG / 'map.toml')
+
+
 @pytest.fixture(scope='session')
 def base_settings() -> BaseSettings:
     """Return the base settings of map.toml.
@@ -134,6 +209,30 @@ def base_settings() -> BaseSettings:
         The settings.
     """
     return load_settings(path=CONFIG / 'map.toml').base
+
+
+@pytest.fixture(scope='session')
+def street_settings() -> StreetSettings:
+    """Return the street settings of map.toml.
+
+    Returns
+    -------
+    StreetSettings
+        The settings.
+    """
+    return load_settings(path=CONFIG / 'map.toml').streets
+
+
+@pytest.fixture(scope='session')
+def stop_settings() -> StopSettings:
+    """Return the stop settings of map.toml.
+
+    Returns
+    -------
+    StopSettings
+        The settings.
+    """
+    return load_settings(path=CONFIG / 'map.toml').stops
 
 
 @pytest.fixture(scope='session')
@@ -180,6 +279,38 @@ def centre_extract(centre_pbf: Path, centre_box: Box) -> Extract:
 
 
 @pytest.fixture(scope='session')
+def centre_graph(
+    tmp_path_factory: pytest.TempPathFactory,
+    centre_extract: Extract,
+    centre_box: Box,
+    street_settings: StreetSettings,
+) -> Graph:
+    """Return the street graph of the centre piece.
+
+    Parameters
+    ----------
+    tmp_path_factory : pytest.TempPathFactory
+        Where its table goes.
+    centre_extract : Extract
+        Its features.
+    centre_box : Box
+        Its ground.
+    street_settings : StreetSettings
+        Street costs.
+
+    Returns
+    -------
+    Graph
+        The graph.
+    """
+    path = tmp_path_factory.mktemp('centre') / 'streets.parquet'
+    build_streets(
+        lines=centre_extract.lines, settings=street_settings,
+    ).to_parquet(path)
+    return load_graph(path=path, area=centre_box)
+
+
+@pytest.fixture(scope='session')
 def south_pbf() -> Path:
     """Return the piece of OpenStreetMap south of the city.
 
@@ -220,6 +351,38 @@ def south_extract(south_pbf: Path, south_box: Box) -> Extract:
         The features.
     """
     return read_extract(path=south_pbf, area=south_box)
+
+
+@pytest.fixture(scope='session')
+def south_graph(
+    tmp_path_factory: pytest.TempPathFactory,
+    south_extract: Extract,
+    south_box: Box,
+    street_settings: StreetSettings,
+) -> Graph:
+    """Return the street graph of the south piece.
+
+    Parameters
+    ----------
+    tmp_path_factory : pytest.TempPathFactory
+        Where its table goes.
+    south_extract : Extract
+        Its features.
+    south_box : Box
+        Its ground.
+    street_settings : StreetSettings
+        Street costs.
+
+    Returns
+    -------
+    Graph
+        The graph.
+    """
+    path = tmp_path_factory.mktemp('south') / 'streets.parquet'
+    build_streets(
+        lines=south_extract.lines, settings=street_settings,
+    ).to_parquet(path)
+    return load_graph(path=path, area=south_box)
 
 
 @pytest.fixture(scope='session')
@@ -281,6 +444,40 @@ def timetable(
     return load_timetable(
         buses=buses_zip, naptan=naptan_csv, extent=map_extent,
     )
+
+
+@pytest.fixture(scope='session')
+def stop_at(timetable: Timetable) -> Callable[..., tuple[Point, str]]:
+    """Give a function that looks up a stop of the timetable piece.
+
+    Parameters
+    ----------
+    timetable : Timetable
+        The timetable.
+
+    Returns
+    -------
+    Callable[..., tuple[Point, str]]
+        Takes ``stop``, an id, and returns its position and bearing.
+    """
+    stops = timetable.stops.set_index('stop_id')
+
+    def look_up(*, stop: str) -> tuple[Point, str]:
+        """Look up the stop.
+
+        Parameters
+        ----------
+        stop : str
+            Its id.
+
+        Returns
+        -------
+        tuple[Point, str]
+            Its position and bearing.
+        """
+        return stops.geometry[stop], stops['bearing'][stop]
+
+    return look_up
 
 
 @pytest.fixture

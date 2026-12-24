@@ -11,7 +11,7 @@ from geopandas.testing import assert_geodataframe_equal
 from shapely import LineString, Point, box
 
 from cfm.osm import Extract
-from cfm.settings import Box, StreetSettings, load_settings
+from cfm.settings import Box, StreetSettings
 from cfm.streets import (
     KINDS,
     Graph,
@@ -21,7 +21,6 @@ from cfm.streets import (
     load_graph,
 )
 
-CONFIG: Final[Path] = Path(__file__).parents[1] / 'config'
 PRIVATE: Final[float] = 4.0
 COLUMNS: Final[list[str]] = [
     'edge_id', 'way_id', 'start', 'end', 'kind', 'name', 'forward',
@@ -33,18 +32,6 @@ NODES: Final[dict[int, tuple[float, float]]] = {
 FRAME: Final[Box] = (-50, -50, 150, 150)
 
 type Way = tuple[dict[str, str], tuple[int, ...]]
-
-
-@pytest.fixture(scope='module')
-def street_settings() -> StreetSettings:
-    """Return the street settings of map.toml.
-
-    Returns
-    -------
-    StreetSettings
-        The settings.
-    """
-    return load_settings(path=CONFIG / 'map.toml').streets
 
 
 @pytest.fixture(scope='module')
@@ -68,38 +55,6 @@ def centre_streets(
     return build_streets(
         lines=centre_extract.lines, settings=street_settings,
     )
-
-
-@pytest.fixture(scope='module')
-def south_graph(
-    tmp_path_factory: pytest.TempPathFactory,
-    south_extract: Extract,
-    south_box: Box,
-    street_settings: StreetSettings,
-) -> Graph:
-    """Return the street graph of the south piece.
-
-    Parameters
-    ----------
-    tmp_path_factory : pytest.TempPathFactory
-        Where its table goes.
-    south_extract : Extract
-        Its features.
-    south_box : Box
-        Its ground.
-    street_settings : StreetSettings
-        Street costs.
-
-    Returns
-    -------
-    Graph
-        The graph.
-    """
-    path = tmp_path_factory.mktemp('south') / 'streets.parquet'
-    build_streets(
-        lines=south_extract.lines, settings=street_settings,
-    ).to_parquet(path)
-    return load_graph(path=path, area=south_box)
 
 
 def lines_of(*, ways: Sequence[Way]) -> gpd.GeoDataFrame:

@@ -13,6 +13,7 @@ import pytest
 import responses
 
 from cfm.cli import main
+from cfm.relations import Relation, Verdict
 from cfm.sources import SOURCES, SourceName
 
 CONFIG: Final[Path] = Path(__file__).parents[1] / 'config'
@@ -266,3 +267,81 @@ def test_main_timetable_nothing_stored(
         '--data', str(tmp_path), '--config', str(CONFIG), 'timetable',
     ]) == 1
     assert 'nothing stored' in caplog.text
+
+
+@pytest.mark.usefixtures('_stored')
+def test_main_paths_writes_tables(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The paths command fits every pattern and warns of old overrides."""
+    config = tmp_path / 'config'
+    shutil.copytree(CONFIG, config)
+    (config / 'overrides.toml').write_text(
+        '[[via]]\noperator = "WHIP"\nroute = "U1"\nfrom = "OLD"\n'
+        'to = "GONE"\npoints = [[544870, 257790]]\nnote = ""\n',
+        encoding='utf-8',
+    )
+    arguments = ['--data', str(tmp_path), '--config', str(config)]
+    for command in ('streets', 'timetable', 'paths'):
+        assert main([*arguments, command]) == 0
+    warnings = [
+        record.getMessage()
+        for record in caplog.records
+        if record.levelname == 'WARNING'
+    ]
+    assert len(warnings) == 1
+    assert 'WHIP:U1' in warnings[0] and 'OLD' in warnings[0]
+    build = tmp_path / 'build'
+    patterns, streets, steps, calls, checks = (
+        pd.read_parquet(build / f'{name}.parquet')
+        for name in ('patterns', 'streets', 'steps', 'calls', 'checks')
+    )
+    assert checks['pattern_id'].tolist() == patterns['pattern_id'].tolist()
+    assert set(checks['source']) == {'shape', 'streets'}
+    assert set(checks['verdict']) <= set(Verdict)
+    assert not steps.empty and not calls.empty
+    assert set(steps['edge_id']) <= set(streets['edge_id'])
+
+
+@pytest.mark.usefixtures('_stored')
+def test_main_paths_checks_relations(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Each pattern is checked against the relations of its own route."""
+    arguments = ['--data', str(tmp_path), '--config', str(CONFIG)]
+    for command in ('streets', 'timetable'):
+        assert main([*arguments, command]) == 0
+    build = tmp_path / 'build'
+    streets = pd.read_parquet(build / 'streets.parquet')
+    relation = Relation(
+        osm_id=7,
+        ref='U1',
+        operator='Whippet',
+        ways=frozenset(streets['way_id']),
+        complete=True,
+    )
+    monkeypatch.setattr('cfm.cli.read_relations', lambda *, path: [relation])
+    assert main([*arguments, 'paths']) == 0
+    checks = pd.read_parquet(build / 'checks.parquet').merge(
+        pd.read_parquet(build / 'patterns.parquet'), on='pattern_id',
+    )
+    checked = checks['operator'].eq('WHIP') & checks['route'].eq('U1')
+    assert set(checks.loc[checked, 'verdict']) == {'agrees'}
+    assert set(checks.loc[checked, 'agreement']) == {1}
+    assert set(checks.loc[~checked, 'verdict']) == {'unchecked'}
+
+
+@pytest.mark.usefixtures('_stored')
+def test_main_paths_bad_overrides(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture,
+) -> None:
+    """An unknown key in the overrides fails with a message."""
+    config = tmp_path / 'config'
+    shutil.copytree(CONFIG, config)
+    (config / 'overrides.toml').write_text(
+        '[[via]]\nshape_id = "9"\n', encoding='utf-8',
+    )
+    arguments = ['--data', str(tmp_path), '--config', str(config)]
+    for command, code in (('streets', 0), ('timetable', 0), ('paths', 1)):
+        assert main([*arguments, command]) == code
+    assert 'unknown via 1 shape_id' in caplog.text

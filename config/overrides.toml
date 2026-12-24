@@ -1,0 +1,7 @@
+# [[via]]
+# operator = "WHIP"
+# route = "U1"
+# from = "0500CCITY417"
+# to = "0500CCITY419"
+# points = [[544870, 257790]]   # metres, EPSG:27700, in order
+# note = "Silver Street, not Mill Lane"

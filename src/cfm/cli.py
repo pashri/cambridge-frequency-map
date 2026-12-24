@@ -7,14 +7,20 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from pathlib import Path
 
+import geopandas as gpd
+import pandas as pd
+
 from cfm.basemap import build_base, find_places
 from cfm.osm import extract_time, read_extract
+from cfm.overrides import OverrideError, load_overrides, override_problems
+from cfm.paths import Fitter, PathSource, Pattern, check_table, path_tables
 from cfm.patterns import build_patterns
+from cfm.relations import Check, check_path, read_relations, run_edges
 from cfm.settings import Settings, load_settings
 from cfm.sheet import grown
 from cfm.sources import SourceError, SourceName, adopt, fetch, latest
-from cfm.streets import build_streets
-from cfm.timetable import Timetable, load_timetable
+from cfm.streets import build_streets, load_graph
+from cfm.timetable import Timetable, load_shapes, load_timetable
 from cfm.week import (
     WeekError,
     covers_week,
@@ -63,20 +69,30 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     args = _parser().parse_args(argv)
     store = args.data / 'sources'
-    if args.command == 'fetch':
-        return _fetch(store=store, names=args.names or list(SourceName))
-    if args.command == 'adopt':
-        return _adopt(
-            store=store, name=args.name, path=args.path, day=args.date,
-        )
     try:
-        if args.command == 'base':
-            _base(data=args.data, config=args.config)
-        elif args.command == 'streets':
-            _streets(data=args.data, config=args.config)
-        else:
-            _timetable(data=args.data, config=args.config, day=args.week)
-    except (SourceError, WeekError) as error:
+        match args.command:
+            case 'fetch':
+                return _fetch(
+                    store=store, names=args.names or list(SourceName),
+                )
+            case 'adopt':
+                return _adopt(
+                    store=store,
+                    name=args.name,
+                    path=args.path,
+                    day=args.date,
+                )
+            case 'base':
+                _base(data=args.data, config=args.config)
+            case 'streets':
+                _streets(data=args.data, config=args.config)
+            case 'timetable':
+                _timetable(
+                    data=args.data, config=args.config, day=args.week,
+                )
+            case 'paths':
+                _paths(data=args.data, config=args.config)
+    except (OverrideError, SourceError, WeekError) as error:
         logger.error('%s', error)
         return 1
     return 0
@@ -124,6 +140,7 @@ def _parser() -> argparse.ArgumentParser:
         metavar='YYYY-MM-DD',
         help='any day of the week to use; the first normal one if left out',
     )
+    commands.add_parser('paths', help='fit every route to the streets')
     return parser
 
 
@@ -328,3 +345,100 @@ def _choose_week(
     ):
         logger.warning('week of %s: %s', monday, problem)
     return monday
+
+
+def _paths(*, data: Path, config: Path) -> None:
+    """Fit the stop patterns to the streets and check them.
+
+    Parameters
+    ----------
+    data : Path
+        Folder with the sources, and the tables of the ``streets`` and
+        ``timetable`` commands in its ``build`` folder.
+    config : Path
+        Folder of the map's settings and the overrides.
+    """
+    job = _prepare(
+        data=data, config=config, names=[SourceName.OSM, SourceName.BUSES],
+    )
+    patterns = pd.read_parquet(job.build / 'patterns.parquet')
+    overrides = load_overrides(path=config / 'overrides.toml')
+    for problem in override_problems(overrides=overrides, patterns=patterns):
+        logger.warning('override %s', problem)
+    fitter = Fitter(
+        graph=load_graph(
+            path=job.build / 'streets.parquet',
+            area=grown(
+                box=job.settings.sheet.extent,
+                margin=job.settings.streets.margin,
+            ),
+        ),
+        stops=gpd.read_parquet(job.build / 'stops.parquet'),
+        shapes=load_shapes(
+            path=job.sources[SourceName.BUSES],
+            shape_ids=set(patterns['shape_id']),
+        ),
+        overrides=overrides,
+        settings=job.settings,
+    )
+    rows = patterns.assign(stops=patterns['stops'].map(tuple))
+    paths = [
+        fitter.fit(pattern=Pattern(*row))
+        for row in rows[list(Pattern._fields)].itertuples(
+            index=False, name=None,
+        )
+    ]
+    steps, calls = path_tables(paths=paths, graph=fitter.graph)
+    steps.to_parquet(job.build / 'steps.parquet')
+    calls.to_parquet(job.build / 'calls.parquet')
+    checks = check_table(
+        paths=paths,
+        checks=_checks(
+            job=job,
+            patterns=patterns,
+            edges=run_edges(steps=steps, streets=fitter.graph.edges),
+        ),
+    )
+    checks.to_parquet(job.build / 'checks.parquet')
+    logger.info(
+        'paths: %d patterns, %d guessed, %d with problems',
+        len(paths),
+        sum(path.source is PathSource.STREETS for path in paths),
+        sum(bool(path.problems) for path in paths),
+    )
+
+
+def _checks(
+    *, job: Job, patterns: pd.DataFrame, edges: gpd.GeoDataFrame,
+) -> list[Check]:
+    """Compare every path with OpenStreetMap's bus routes.
+
+    Parameters
+    ----------
+    job : Job
+        The settings and the sources.
+    patterns : pd.DataFrame
+        The stop patterns.
+    edges : gpd.GeoDataFrame
+        Edges of every path, from `run_edges`.
+
+    Returns
+    -------
+    list[Check]
+        One result per pattern, in the same order.
+    """
+    relations = read_relations(path=job.sources[SourceName.OSM])
+    columns = ['pattern_id', 'operator', 'route']
+    return [
+        check_path(
+            edges=edges[edges['pattern_id'] == pattern_id],
+            operator=operator,
+            route=route,
+            relations=relations,
+            extent=job.settings.sheet.extent,
+            settings=job.settings.checks,
+        )
+        for pattern_id, operator, route in patterns[columns].itertuples(
+            index=False, name=None,
+        )
+    ]

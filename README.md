@@ -73,6 +73,36 @@ Name any day to use its week instead, if the timetable covers all of it:
 uv run cfm timetable --week 2027-01-20
 ```
 
+## Paths
+
+```sh
+uv run cfm paths
+```
+
+This reads the tables of `streets` and `timetable` with the newest bus
+timetable and OpenStreetMap extract, fits every pattern to the streets and
+writes to `data/build/`:
+
+- `steps.parquet`: the street edges of each leg, in order of travel
+- `calls.parquet`: the place on the streets of each stop
+- `checks.parquet`: what each pattern was fitted to, how far it agrees with
+  OpenStreetMap, and any problems
+
+A pattern follows its shape in the timetable. One with no shape, or with a
+shape that misses its stops or is far too long, takes the cheapest streets
+from stop to stop.
+
+A path is compared with the bus route relations in OpenStreetMap that have the
+same number and operator, no missing streets and no gaps. It agrees when enough
+of its length within the sheet is on the closest one, and is unchecked when
+there is none.
+
+`config/overrides.toml` corrects a route by hand. Each `[[via]]` names an
+operator, a route, two stops that follow each other and the points to pass
+between them. The command warns of any that no longer match a route or that
+repeat a leg. One that cannot be followed is left out, and `checks.parquet`
+says so.
+
 ## Test fixtures
 
 `tests/fixtures/*.osm.pbf` are small pieces of the OpenStreetMap extract.

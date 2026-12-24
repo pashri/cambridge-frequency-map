@@ -49,6 +49,7 @@ reach = 40           # metres
 far_reach = 150      # metres, when nothing is within reach
 spots = 8
 gap_cost = 4.0       # per metre from stop to street
+kerb = 1.0           # metres
 wrong_side = 30      # metres
 wrong_bearing = 60   # metres
 bearing_limit = 100  # degrees

@@ -103,6 +103,9 @@ class StopSettings:
         Most places tried for one stop.
     gap_cost : float
         Cost per metre from stop to street.
+    kerb : float
+        Distance from the street beyond which a stop is on one side of it,
+        in metres.
     wrong_side : float
         Cost of a stop on the wrong side, in metres.
     wrong_bearing : float
@@ -118,6 +121,7 @@ class StopSettings:
     far_reach: float
     spots: int
     gap_cost: float
+    kerb: float
     wrong_side: float
     wrong_bearing: float
     bearing_limit: float

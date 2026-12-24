@@ -54,7 +54,8 @@ ignore_missing_imports = true
 extension-pkg-allow-list = ["osmium"]
 
 [tool.pylint.design]
-max-attributes = 8
+max-args = 6
+max-attributes = 9
 min-public-methods = 1
 
 [tool.pylint."messages control"]

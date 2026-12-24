@@ -56,6 +56,8 @@ class Graph:
         Steps a bus can take from each node.
     gateways : dict[int, Point]
         Nodes outside the area that are on a main road.
+    area : Box
+        Ground that routes are fitted in, in metres.
     """
 
     edges: gpd.GeoDataFrame
@@ -64,6 +66,7 @@ class Graph:
     tree: STRtree
     outgoing: dict[int, list[Step]]
     gateways: dict[int, Point]
+    area: Box
 
     def head(self, *, step: Step) -> int:
         """Return the node that a step arrives at.
@@ -235,6 +238,7 @@ def load_graph(*, path: Path, area: Box) -> Graph:
         tree=STRtree(edges.geometry.to_numpy()),
         outgoing=_outgoing(edges=edges),
         gateways=_gateways(edges=edges, area=area),
+        area=area,
     )
 
 
