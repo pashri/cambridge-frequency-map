@@ -123,21 +123,38 @@ def crossings(*, weave: Weave, node: int) -> int:
         Pairs of links that cross. A line does not cross itself, so two
         links that carry the same routes at all ends do not count.
     """
-    routes = _ends(weave=weave, node=node)
+    routes = ends_round(weave=weave, node=node)
     spots = {end: spot for spot, end in enumerate(routes)}
     found = 0
     for one, two in combinations(weave.links.get(node, ()), 2):
-        low, high = sorted(spots[end] for end in one)
-        sides = {low < spots[end] < high for end in two}
         found += (
-            set(one).isdisjoint(two)
-            and len(sides) == 2
+            cross(one=one, two=two, spots=spots)
             and len({routes[end] for end in (*one, *two)}) > 1
         )
     return found
 
 
-def _ends(*, weave: Weave, node: int) -> dict[End, tuple[str, ...]]:
+def cross(*, one: Link, two: Link, spots: Mapping[End, int]) -> bool:
+    """Tell whether two links at a node have to cross.
+
+    Parameters
+    ----------
+    one, two : tuple[End, End]
+        The links.
+    spots : Mapping[End, int]
+        Place of each strand, clockwise round the node.
+
+    Returns
+    -------
+    bool
+        Whether they do. Links from the same strand never have to.
+    """
+    low, high = sorted(spots[end] for end in one)
+    sides = {low < spots[end] < high for end in two}
+    return set(one).isdisjoint(two) and len(sides) == 2
+
+
+def ends_round(*, weave: Weave, node: int) -> dict[End, tuple[str, ...]]:
     """List the ends of the strands at a node clockwise.
 
     Parameters

@@ -172,6 +172,14 @@ def test_load_settings_array_of_tables(tmp_path: Path) -> None:
         ('flip = 250', '# ', 'missing lines.flip'),
         ('flip = 250', 'flip = -1', 'lines.flip is not a number from 0'),
         ('flip = 250', 'flip = inf', 'lines.flip is not a number from 0'),
+        *(
+            (
+                'scale = 10000',
+                f'scale = {value}',
+                'insets.scale is not a whole number above 0',
+            )
+            for value in ('0', '-10000', '10000.5', '"10000"', 'true', '[1]')
+        ),
         (
             'centre = [544700, 257700, 546100, 259300]',
             'centre = [544700, 257700, 546100]',

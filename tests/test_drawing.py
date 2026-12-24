@@ -1,4 +1,4 @@
-"""Tests for drawing the map."""
+"""Tests for the tables of the map and its base."""
 import json
 from collections.abc import Sequence
 from dataclasses import fields
@@ -15,9 +15,10 @@ from cfm.drawing import (
     CREDIT,
     Tables,
     draw_base,
-    draw_map,
+    draw_page,
+    draw_places,
     load_tables,
-    route_lines,
+    step_spans,
     write_svg,
 )
 from cfm.osm import GRID
@@ -128,8 +129,10 @@ def run_tables(
     return steps, calls
 
 
-def one_route(*, legs: Walk, ends: tuple[float, float]) -> LineString:
-    """Return the line of a route with one run.
+def spans_of(
+    *, legs: Walk, ends: tuple[float, float],
+) -> list[tuple[str, float, float]]:
+    """List the parts of the streets that one run covers.
 
     Parameters
     ----------
@@ -140,18 +143,18 @@ def one_route(*, legs: Walk, ends: tuple[float, float]) -> LineString:
 
     Returns
     -------
-    LineString
-        Its geometry.
+    list[tuple[str, float, float]]
+        Edge, start and stop, in order of travel.
     """
     steps, calls = run_tables(pattern_id='a', legs=legs, ends=ends)
-    routes = route_lines(
+    spans = step_spans(
         steps=steps,
         calls=calls,
-        patterns=pattern_table(('a', 'SCCM', '8', False)),
-        streets=street_table(),
+        lengths=street_table().set_index('edge_id').geometry.length,
     )
-    assert len(routes) == 1
-    return routes.geometry.iloc[0]
+    return list(zip(
+        spans['edge_id'], spans['start'], spans['stop'], strict=True,
+    ))
 
 
 @pytest.fixture
@@ -233,7 +236,7 @@ def tables() -> Tables:
 
 @pytest.fixture
 def svg(sheet: Sheet, tables: Tables) -> Element:
-    """Return the map of the small tables.
+    """Return a page with the base map of the small tables.
 
     Parameters
     ----------
@@ -247,7 +250,8 @@ def svg(sheet: Sheet, tables: Tables) -> Element:
     Element
         The root of the drawing.
     """
-    return draw_map(sheet=sheet, tables=tables)
+    root, _ = draw_page(sheet=sheet, base=tables.base)
+    return root
 
 
 def found(*, root: Element, path: str) -> Element:
@@ -270,36 +274,13 @@ def found(*, root: Element, path: str) -> Element:
     return node
 
 
-def test_draw_map_true_size(svg: Element) -> None:
+def test_draw_page_true_size(svg: Element) -> None:
     """One unit of the drawing is a millimetre on A1."""
     assert svg.get('width') == '594mm' and svg.get('height') == '841mm'
     assert svg.get('viewBox') == '0 0 594 841'
 
 
-def test_draw_map_one_path_per_route(svg: Element) -> None:
-    """Operators sharing a number are apart, coloured in key order."""
-    paths = found(root=svg, path='.//g[@id="routes"]').findall('path')
-    assert [(path.get('id'), path.get('stroke')) for path in paths] == [
-        ('route-NATX-727', '#40106E'),
-        ('route-SCCM-8', '#C2316B'),
-        ('route-SESX-8', '#F08A24'),
-    ]
-
-
-def test_draw_map_coach_is_dashed(svg: Element) -> None:
-    """Only coaches are dashed."""
-    dashes = {
-        path.get('id'): path.get('stroke-dasharray')
-        for path in found(root=svg, path='.//g[@id="routes"]')
-    }
-    assert dashes == {
-        'route-NATX-727': '1.2 0.8',
-        'route-SCCM-8': None,
-        'route-SESX-8': None,
-    }
-
-
-def test_draw_map_clips_to_frame(svg: Element) -> None:
+def test_draw_page_clips_to_frame(svg: Element) -> None:
     """Every layer is in the group that is cut at the frame."""
     clip = found(root=svg, path='.//clipPath')
     rect = found(root=clip, path='rect')
@@ -308,22 +289,20 @@ def test_draw_map_clips_to_frame(svg: Element) -> None:
     content = found(
         root=svg, path=f'g[@clip-path="url(#{clip.get("id")})"]',
     )
-    assert content.find('g[@id="routes"]') is not None
     assert content.find('g[@id="built"]') is not None
     assert svg.findall('g') == [content]
 
 
-def test_draw_map_layer_order(svg: Element) -> None:
+def test_draw_page_layer_order(svg: Element) -> None:
     """Layers are drawn in a fixed order, those with no row included."""
     wanted = [
         'built', 'green', 'wood', 'airport', 'water', 'streets', 'rail',
-        'routes',
     ]
     ids = [group.get('id') for group in svg.iterfind('g/g')]
-    assert [name for name in ids if name in wanted] == wanted
+    assert ids == wanted
 
 
-def test_draw_map_credit_under_frame(svg: Element) -> None:
+def test_draw_page_credit_under_frame(svg: Element) -> None:
     """The credit is on the paper below the frame."""
     credit = found(root=svg, path='text')
     assert credit.text == CREDIT
@@ -333,9 +312,7 @@ def test_draw_map_credit_under_frame(svg: Element) -> None:
 def test_draw_base_styles(sheet: Sheet, tables: Tables) -> None:
     """The river is with the water, and main roads are drawn last."""
     parent = Element('g')
-    draw_base(
-        parent=parent, sheet=sheet, base=tables.base, places=tables.places,
-    )
+    draw_base(parent=parent, sheet=sheet, base=tables.base)
     water = found(root=parent, path='g[@id="water"]')
     assert [path.get('stroke-width') for path in water] == [None, '0.7']
     streets = found(root=parent, path='g[@id="streets"]')
@@ -344,12 +321,10 @@ def test_draw_base_styles(sheet: Sheet, tables: Tables) -> None:
     ] == [('#D3D2CC', '0.18'), ('#C4C3BD', '0.42'), ('#B0AFA9', '0.8')]
 
 
-def test_draw_base_places(sheet: Sheet, tables: Tables) -> None:
+def test_draw_places(sheet: Sheet, tables: Tables) -> None:
     """Stations and Park & Ride sites have a dot; outsiders are left out."""
     parent = Element('g')
-    draw_base(
-        parent=parent, sheet=sheet, base=tables.base, places=tables.places,
-    )
+    draw_places(parent=parent, sheet=sheet, places=tables.places)
     group = found(root=parent, path='g[@id="places"]')
     assert [name.text for name in group.iterfind('text')] == [
         'Cambridge', 'Waterbeach', 'Milton P&R',
@@ -357,70 +332,94 @@ def test_draw_base_places(sheet: Sheet, tables: Tables) -> None:
     dots = group.findall('circle')
     assert len(dots) == 2
     assert (dots[0].get('cy'), dots[0].get('r')) == ('36.9', '0.6')
+    assert group.get('stroke') is None
 
 
-def test_route_lines_edge_used_twice_is_drawn_once() -> None:
-    """Going out and back along the same streets gives one line."""
+def test_draw_places_over_lines(sheet: Sheet, tables: Tables) -> None:
+    """Names over lines have white round them, drawn under the letters."""
+    parent = Element('g')
+    draw_places(
+        parent=parent, sheet=sheet, places=tables.places, over_lines=True,
+    )
+    group = found(root=parent, path='g[@id="places"]')
+    assert (group.get('stroke'), group.get('paint-order')) == (
+        '#FFFFFF', 'stroke',
+    )
+    assert group.get('stroke-width') == '0.8'
+    city = found(root=group, path='text')
+    assert (city.get('x'), city.get('text-anchor')) == ('241.92', 'middle')
+
+
+@pytest.mark.parametrize(
+    ('kind', 'east', 'north', 'wanted'),
+    [
+        ('village', 552990, 258000, ('566.6', '315.84', 'end')),
+        ('village', 539510, 258000, ('27.4', '315.84', None)),
+        ('station', 552990, 258000, ('565.4', '315.84', 'end')),
+        ('station', 539510, 258000, ('28.6', '315.84', None)),
+        ('village', 545000, 265190, ('247', '29.4', 'middle')),
+        ('village', 545000, 250910, ('247', '598.16', 'middle')),
+    ],
+)
+def test_draw_places_keeps_names_in_the_frame(
+    *,
+    sheet: Sheet,
+    kind: str,
+    east: float,
+    north: float,
+    wanted: tuple[str, str, str | None],
+) -> None:
+    """A name that the frame would cut moves in, clear of its own dot."""
+    parent = Element('g')
+    draw_places(
+        parent=parent,
+        sheet=sheet,
+        places=gpd.GeoDataFrame(
+            {'kind': [kind], 'name': ['Worsted Lodge']},
+            geometry=[Point(east, north)],
+            crs=GRID,
+        ),
+        over_lines=True,
+    )
+    name = found(root=parent, path='g/text')
+    assert (name.get('x'), name.get('y'), name.get('text-anchor')) == wanted
+
+
+def test_step_spans_shared_edge_is_there_once() -> None:
+    """The edge that two legs share is with the first of them."""
     out = [('1', True), ('2', True)]
     back = [('2', True), ('2', False), ('1', False)]
-    shape = one_route(legs=[out, back], ends=(0, 100))
-    assert shape.geom_type == 'LineString'
-    assert shape.length == pytest.approx(200)
+    assert spans_of(legs=[out, back], ends=(0, 100)) == [
+        ('1', 0, 100), ('2', 0, 100), ('2', 0, 100), ('1', 0, 100),
+    ]
 
 
-def test_route_lines_stops_at_the_first_and_last_call() -> None:
-    """The line starts and ends part-way along its edges."""
-    shape = one_route(
+def test_step_spans_stops_at_the_first_and_last_call() -> None:
+    """A run starts and ends part-way along its edges."""
+    assert spans_of(
         legs=[[('1', True), ('2', True)], [('2', True), ('3', True)]],
         ends=(30, 60),
-    )
-    assert shape.equals(line((30, 0), (260, 0)))
+    ) == [('1', 30, 100), ('2', 0, 100), ('3', 0, 60)]
 
 
-def test_route_lines_offset_against_the_edge() -> None:
+def test_step_spans_offset_against_the_edge() -> None:
     """Offsets count along travel, not along the edge."""
-    shape = one_route(legs=[[('2', False), ('1', False)]], ends=(30, 60))
-    assert shape.equals(line((40, 0), (170, 0)))
+    assert spans_of(
+        legs=[[('2', False), ('1', False)]], ends=(30, 60),
+    ) == [('2', 0, 70), ('1', 40, 100)]
 
 
-def test_route_lines_both_calls_on_one_edge() -> None:
+def test_step_spans_both_calls_on_one_edge() -> None:
     """A run within one edge is only the piece between its calls."""
-    shape = one_route(legs=[[('1', True)]], ends=(20, 70))
-    assert shape.equals(line((20, 0), (70, 0)))
+    assert spans_of(legs=[[('1', True)]], ends=(20, 70)) == [('1', 20, 70)]
 
 
-def test_route_lines_passes_its_first_edge_again() -> None:
+def test_step_spans_passes_its_first_edge_again() -> None:
     """An edge that starts a run is whole when the run later uses it all."""
     legs = [[('2', True), ('3', True), ('3', False), ('2', False)]]
-    shape = one_route(legs=legs, ends=(50, 100))
-    assert shape.equals(line((100, 0), (300, 0)))
-
-
-def test_route_lines_joins_the_patterns_of_a_route() -> None:
-    """Runs of all patterns are in one row, with overlaps drawn once."""
-    pairs = [
-        run_tables(pattern_id='a', legs=[[('1', True)]], ends=(0, 60)),
-        run_tables(
-            pattern_id='a', legs=[[('3', True)]], ends=(0, 100), run=1,
-        ),
-        run_tables(pattern_id='b', legs=[[('1', False)]], ends=(0, 70)),
-        run_tables(pattern_id='c', legs=[[('4', True)]], ends=(0, 100)),
+    assert spans_of(legs=legs, ends=(50, 100)) == [
+        ('2', 50, 100), ('3', 0, 100), ('3', 0, 100), ('2', 0, 100),
     ]
-    routes = route_lines(
-        steps=pd.concat([steps for steps, _ in pairs]),
-        calls=pd.concat([calls for _, calls in pairs]),
-        patterns=pattern_table(
-            ('a', 'SCCM', '8', False),
-            ('b', 'SCCM', '8', False),
-            ('c', 'FLIX', '8', True),
-        ),
-        streets=street_table(),
-    )
-    assert routes[['operator', 'route', 'coach']].to_numpy().tolist() == [
-        ['FLIX', '8', True], ['SCCM', '8', False],
-    ]
-    assert routes.crs == GRID
-    assert routes.length.tolist() == pytest.approx([100, 200])
 
 
 def test_load_tables_reads_every_file(tmp_path: Path, tables: Tables) -> None:
@@ -442,14 +441,10 @@ def test_load_tables_reads_every_file(tmp_path: Path, tables: Tables) -> None:
         assert len(getattr(loaded, name)) == len(getattr(tables, name))
 
 
-def test_write_svg_same_bytes_twice(
-    tmp_path: Path, sheet: Sheet, tables: Tables,
-) -> None:
-    """Drawing the same tables again gives the same file."""
-    paths = [tmp_path / name / 'map.svg' for name in ('first', 'second')]
-    for path in paths:
-        write_svg(root=draw_map(sheet=sheet, tables=tables), path=path)
-    first, second = (path.read_bytes() for path in paths)
-    assert first == second
-    assert first.startswith(b'<?xml')
-    assert '©'.encode() in first
+def test_write_svg(tmp_path: Path, svg: Element) -> None:
+    """The file says what it is, and its folder is made."""
+    path = tmp_path / 'out' / 'map.svg'
+    write_svg(root=svg, path=path)
+    text = path.read_bytes()
+    assert text.startswith(b'<?xml')
+    assert '©'.encode() in text

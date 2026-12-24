@@ -12,7 +12,7 @@ from shapely import LineString, Point
 from cfm.bundles import Kinds, Strand, Weave, build_weave, route_turns
 from cfm.frequency import Frequency
 from cfm.network import Network, Street, StreetChain, Visit
-from cfm.order import OrderError, crossings, order_strands
+from cfm.order import OrderError, cross, crossings, order_strands
 from cfm.room import Ground
 
 REGULAR: Final = Frequency.REGULAR
@@ -751,3 +751,20 @@ def test_crossings_looks_past_a_bend_at_the_node() -> None:
         network=network, walks={'A:1': [[1, 0, 3]], 'A:2': [[2, 0, 4]]},
     )
     assert crossings(weave=weave, node=0) == 1
+
+
+@pytest.mark.parametrize(('one', 'two', 'expected'), [
+    ('AC', 'BD', True),
+    ('CA', 'BD', True),
+    ('AB', 'CD', False),
+    ('AD', 'BC', False),
+    ('AC', 'CD', False),
+])
+def test_cross(one: str, two: str, expected: bool) -> None:
+    """Links cross when their ends take turns round the node."""
+    spots = {(1, name): spot for spot, name in enumerate('ABCD')}
+    assert cross(
+        one=((1, one[0]), (1, one[1])),
+        two=((1, two[0]), (1, two[1])),
+        spots=spots,
+    ) is expected

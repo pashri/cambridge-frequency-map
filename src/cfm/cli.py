@@ -14,9 +14,13 @@ import pandas as pd
 from cfm.basemap import build_base, find_places
 from cfm.config import ConfigError
 from cfm.corrections import load_corrections
-from cfm.counts_stage import run_counts
-from cfm.drawing import TableError, draw_map, load_drawable, write_svg
-from cfm.network_stage import run_network
+from cfm.counts import route_keys
+from cfm.counts_stage import counts_inputs, run_counts
+from cfm.drawing import TableError, load_drawable, write_svg
+from cfm.linework import draw_map
+from cfm.network import chains_from, load_network
+from cfm.network_stage import network_inputs, run_network
+from cfm.order import OrderError
 from cfm.osm import extract_time, read_extract
 from cfm.overrides import load_overrides, override_problems
 from cfm.paths import (
@@ -28,10 +32,12 @@ from cfm.paths import (
     unused_overrides,
 )
 from cfm.patterns import build_patterns
+from cfm.plan import LayoutTables, plan_view, views
 from cfm.proof import write_proof
+from cfm.records import stale
 from cfm.relations import Check, check_path, read_relations, run_edges
 from cfm.settings import Settings, load_settings
-from cfm.sheet import grown, sheet_from
+from cfm.sheet import grown
 from cfm.sources import SourceError, SourceName, adopt, fetch, latest
 from cfm.streets import build_streets, load_graph
 from cfm.times import build_times
@@ -62,6 +68,11 @@ INPUTS: Final[dict[str, tuple[str, ...]]] = {  # commands to run before
     'counts': ('streets', 'timetable', 'paths', 'network'),
     'draw': tuple(TABLES),
     'proof': ('base', 'streets', 'timetable', 'paths'),
+}
+DRAWINGS: Final[dict[str, str]] = {  # files by view
+    'main': 'map.svg',
+    'centre': 'centre.svg',
+    'hospital': 'hospital.svg',
 }
 
 logger = logging.getLogger(__name__)
@@ -137,7 +148,9 @@ def main(argv: Sequence[str] | None = None) -> int:
                 )
             case stage:
                 _run_stage(name=stage, data=args.data, config=args.config)
-    except (ConfigError, SourceError, TableError, WeekError) as error:
+    except (
+        ConfigError, OrderError, SourceError, TableError, WeekError,
+    ) as error:
         logger.error('%s', error)
         return 1
     return 0
@@ -222,7 +235,7 @@ def _parser() -> argparse.ArgumentParser:
     commands.add_parser(
         'counts', help='class every route by street from its midday buses',
     )
-    commands.add_parser('draw', help='draw the map')
+    commands.add_parser('draw', help='draw the map and its insets')
     commands.add_parser(
         'proof', help='write a page to check guessed and disputed routes',
     )
@@ -616,24 +629,92 @@ def _checks(
 
 
 def _draw(*, data: Path, config: Path) -> None:
-    """Draw the map from the tables of the build commands.
+    """Draw the map and its insets from the tables of the build commands.
 
     Parameters
     ----------
     data : Path
-        Folder with the tables in its ``build`` folder. The map goes in its
-        ``out`` folder.
+        Folder with the tables in its ``build`` folder. The drawings go in
+        its ``out`` folder.
     config : Path
-        Folder of the map's settings.
+        Folder of the map's settings and the corrections.
     """
     settings = load_settings(path=config / 'map.toml')
-    root = draw_map(
-        sheet=sheet_from(settings=settings),
-        tables=load_drawable(folder=data / 'build'),
+    corrections = load_corrections(path=config / 'layout.toml')
+    tables = load_drawable(folder=data / 'build')
+    layout = _layout_tables(
+        build=data / 'build',
+        config=config,
+        routes=route_keys(
+            patterns=tables.patterns, shared=corrections.shared,
+        ),
     )
-    path = data / 'out' / 'map.svg'
-    write_svg(root=root, path=path)
-    logger.info('draw: wrote %s', path)
+    for view in views(settings=settings):
+        cloth, problems = plan_view(
+            view=view,
+            tables=layout,
+            corrections=corrections,
+            settings=settings,
+        )
+        for problem in problems:
+            logger.warning('%s', problem)
+        path = data / 'out' / DRAWINGS[view.name]
+        root = draw_map(
+            sheet=view.sheet,
+            tables=tables,
+            cloth=cloth,
+            settings=settings.lines,
+        )
+        write_svg(root=root, path=path)
+        logger.info('draw: wrote %s', path)
+
+
+def _layout_tables(
+    *, build: Path, config: Path, routes: dict[str, str],
+) -> LayoutTables:
+    """Load the network and the counts, if they are up to date.
+
+    Parameters
+    ----------
+    build : Path
+        Folder of the tables.
+    config : Path
+        Folder of the map's settings and the corrections.
+    routes : dict[str, str]
+        Route of each pattern.
+
+    Returns
+    -------
+    LayoutTables
+        The tables.
+
+    Raises
+    ------
+    TableError
+        If a file that they were made from has changed.
+    """
+    for record, inputs, problem in (
+        (
+            'network.json',
+            network_inputs(build=build, config=config),
+            'the network is out of date; run cfm network',
+        ),
+        (
+            'counts.json',
+            counts_inputs(build=build, config=config),
+            'the counts are out of date; run cfm counts',
+        ),
+    ):
+        if stale(record=build / record, paths=inputs):
+            raise TableError(problem)
+    return LayoutTables(
+        network=load_network(folder=build),
+        chains=tuple(chains_from(
+            table=pd.read_parquet(build / 'chains.parquet'),
+        )),
+        counts=pd.read_parquet(build / 'counts.parquet'),
+        routes=routes,
+    )
 
 
 def _proof(*, data: Path, config: Path) -> None:

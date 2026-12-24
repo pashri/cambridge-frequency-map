@@ -1,20 +1,19 @@
-"""The map, drawn as an SVG at true size."""
+"""The tables of the map, and its base map at true size."""
 import json
-from collections.abc import Iterable, Mapping
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Final, TypedDict, cast
+from typing import Final, TypedDict
 from xml.etree.ElementTree import Element, ElementTree
 
 import geopandas as gpd
 import pandas as pd
 import shapely
-from shapely import LineString
-from shapely.geometry.base import BaseGeometry
-from shapely.ops import substring
+from shapely import Point
 
 from cfm.basemap import Layer
 from cfm.elements import add, path_data
+from cfm.settings import Box
 from cfm.sheet import Sheet
 
 GROUND: Final[str] = '#EEEDE6'
@@ -35,15 +34,12 @@ STREETS: Final[dict[Layer, tuple[str, float]]] = {  # colour, and width in mm
     Layer.TRUNK: ('#B0AFA9', 0.8),
 }
 RAIL: Final[tuple[str, float]] = ('#8B8B8B', 0.8)  # width in mm
-ROUTE_COLOURS: Final[tuple[str, ...]] = (
-    '#40106E', '#C2316B', '#F08A24', '#1467B8',
-    '#2C8C4A', '#7A4B2A', '#4FA3A0', '#57534A',
-)
-ROUTE_WIDTH: Final[float] = 0.35  # mm
-COACH_DASH: Final[str] = '1.2 0.8'  # mm
 INK: Final[str] = '#2B2B2B'
+WHITE: Final[str] = '#FFFFFF'
 FONT: Final[str] = 'Helvetica, Arial, sans-serif'
 NAME_SIZE: Final[float] = 2.4  # mm
+LETTER: Final[float] = 0.55  # width of a letter over the size of the type
+HALO: Final[float] = 0.4  # mm of white round a name that is over lines
 BASELINE: Final[float] = 0.35  # of the size, from middle to baseline
 DOT_KINDS: Final[frozenset[str]] = frozenset({'station', 'park_and_ride'})
 DOT: Final[float] = 1.2  # mm across
@@ -52,8 +48,6 @@ CREDIT: Final[str] = (
 )
 CREDIT_DROP: Final[float] = 4  # mm from the frame to the baseline
 ROUTE_KEY: Final[list[str]] = ['operator', 'route']
-
-type Span = tuple[float, float]  # metres along an edge
 
 
 class TableError(Exception):
@@ -200,53 +194,6 @@ def load_drawable(*, folder: Path) -> Tables:
     return tables
 
 
-def route_lines(
-    *,
-    steps: pd.DataFrame,
-    calls: pd.DataFrame,
-    patterns: pd.DataFrame,
-    streets: gpd.GeoDataFrame,
-) -> gpd.GeoDataFrame:
-    """Merge the paths of each route into one geometry.
-
-    Parameters
-    ----------
-    steps : pd.DataFrame
-        Edges of every path. A leg starts on the edge the last one ended on.
-    calls : pd.DataFrame
-        Stops of every path. Each run is cut at its first and last.
-    patterns : pd.DataFrame
-        The stop patterns.
-    streets : gpd.GeoDataFrame
-        The street edges.
-
-    Returns
-    -------
-    gpd.GeoDataFrame
-        ``operator``, ``route``, ``coach`` and geometry, in the order of the
-        first two. A stretch used more than once is there once, and a route
-        with no path is left out.
-    """
-    shapes = streets.set_index('edge_id').geometry
-    spans = step_spans(steps=steps, calls=calls, lengths=shapes.length).merge(
-        patterns[['pattern_id', *ROUTE_KEY, 'coach']], on='pattern_id',
-    )
-    routes = [
-        (
-            *key,
-            bool(group['coach'].iloc[0]),
-            _merged(spans=group, shapes=shapes),
-        )
-        for key, group in spans.groupby(ROUTE_KEY)
-    ]
-    return gpd.GeoDataFrame(
-        routes,
-        columns=[*ROUTE_KEY, 'coach', 'geometry'],
-        geometry='geometry',
-        crs=streets.crs,
-    )
-
-
 def step_spans(
     *, steps: pd.DataFrame, calls: pd.DataFrame, lengths: pd.Series,
 ) -> pd.DataFrame:
@@ -287,13 +234,9 @@ def step_spans(
 
 
 def draw_base(
-    *,
-    parent: Element,
-    sheet: Sheet,
-    base: gpd.GeoDataFrame,
-    places: gpd.GeoDataFrame,
+    *, parent: Element, sheet: Sheet, base: gpd.GeoDataFrame,
 ) -> None:
-    """Draw the ground, its layers and the names of places.
+    """Draw the ground and its layers.
 
     Parameters
     ----------
@@ -304,8 +247,6 @@ def draw_base(
         The sheet.
     base : gpd.GeoDataFrame
         ``layer`` and geometry. Layers may be missing.
-    places : gpd.GeoDataFrame
-        ``kind``, ``name`` and a point. Those off the sheet are left out.
     """
     paths = {
         layer: path_data(geometry=sheet.to_paper(geometry=shape))
@@ -333,11 +274,10 @@ def draw_base(
         paths=paths,
         styles={Layer.RAIL: RAIL},
     )
-    _draw_places(parent=parent, sheet=sheet, places=places)
 
 
 def draw_page(
-    *, sheet: Sheet, base: gpd.GeoDataFrame, places: gpd.GeoDataFrame,
+    *, sheet: Sheet, base: gpd.GeoDataFrame,
 ) -> tuple[Element, Element]:
     """Start a drawing with the base map and the credit.
 
@@ -347,8 +287,6 @@ def draw_page(
         The sheet.
     base : gpd.GeoDataFrame
         Layers of the base map.
-    places : gpd.GeoDataFrame
-        The places to name.
 
     Returns
     -------
@@ -366,7 +304,7 @@ def draw_page(
     clip = add(add(root, 'defs'), 'clipPath', id='frame')
     _frame_rect(parent=clip, sheet=sheet)
     content = add(root, 'g', clip_path='url(#frame)')
-    draw_base(parent=content, sheet=sheet, base=base, places=places)
+    draw_base(parent=content, sheet=sheet, base=base)
     left, _, _, bottom = sheet.frame
     add(
         root, 'text', CREDIT, x=left, y=bottom + CREDIT_DROP,
@@ -375,32 +313,89 @@ def draw_page(
     return root, content
 
 
-def draw_map(*, sheet: Sheet, tables: Tables) -> Element:
-    """Draw the base map with a thin line for every route.
+def draw_places(
+    *,
+    parent: Element,
+    sheet: Sheet,
+    places: gpd.GeoDataFrame,
+    over_lines: bool = False,
+) -> None:
+    """Name the places, with a dot at stations and Park & Ride sites.
 
     Parameters
     ----------
+    parent : Element
+        The element to draw into.
     sheet : Sheet
         The sheet.
-    tables : Tables
-        The tables to draw.
+    places : gpd.GeoDataFrame
+        ``kind``, ``name`` and a point. Those off the sheet are left out.
+    over_lines : bool
+        Whether to put white round the names, and move those that the frame
+        would cut.
+    """
+    white = {
+        'stroke': WHITE,
+        'stroke_width': 2 * HALO,
+        'stroke_linejoin': 'round',
+        'paint_order': 'stroke',
+    } if over_lines else {}
+    group = add(
+        parent, 'g', id='places', fill=INK, font_size=NAME_SIZE, **white,
+    )
+    shown = places[places.within(shapely.box(*sheet.extent))]
+    for kind, name, point in zip(
+        shown['kind'], shown['name'], shown.geometry, strict=True,
+    ):
+        spot = sheet.to_paper(geometry=point)
+        dotted = kind in DOT_KINDS
+        if dotted:
+            add(group, 'circle', cx=spot.x, cy=spot.y, r=DOT / 2)
+        x, y = spot.x + (DOT if dotted else 0), spot.y + BASELINE * NAME_SIZE
+        anchor = 'start' if dotted else 'middle'
+        if over_lines:
+            x, anchor = _kept_across(
+                spot=spot, name=name, dotted=dotted, frame=sheet.frame,
+            )
+            y = min(
+                max(y, sheet.frame[1] + NAME_SIZE),
+                sheet.frame[3] - BASELINE * NAME_SIZE,
+            )
+        add(
+            group, 'text', name, x=x, y=y,
+            text_anchor=None if anchor == 'start' else anchor,
+        )
+
+
+def _kept_across(
+    *, spot: Point, name: str, dotted: bool, frame: Box,
+) -> tuple[float, str]:
+    """Choose where a name goes so that the sides of the frame miss it.
+
+    Parameters
+    ----------
+    spot : Point
+        The place on paper.
+    name : str
+        The name.
+    dotted : bool
+        Whether the place has a dot, which the name goes beside.
+    frame : Box
+        Left, top, right and bottom of the frame in mm.
 
     Returns
     -------
-    Element
-        The root of the SVG, whose unit is 1 mm.
+    tuple[float, str]
+        How far across it goes in mm, and which part of it goes there:
+        ``start``, ``middle`` or ``end``.
     """
-    root, content = draw_page(
-        sheet=sheet, base=tables.base, places=tables.places,
-    )
-    routes = route_lines(
-        steps=tables.steps,
-        calls=tables.calls,
-        patterns=tables.patterns,
-        streets=tables.streets,
-    )
-    _draw_routes(parent=content, sheet=sheet, routes=routes)
-    return root
+    width = len(name) * NAME_SIZE * LETTER
+    left = spot.x + (DOT if dotted else -width / 2)
+    if left + width > frame[2] - HALO:
+        return (spot.x - DOT if dotted else frame[2] - HALO), 'end'
+    if left < frame[0] + HALO:
+        return frame[0] + HALO, 'start'
+    return (left, 'start') if dotted else (spot.x, 'middle')
 
 
 def write_svg(*, root: Element, path: Path) -> None:
@@ -415,53 +410,6 @@ def write_svg(*, root: Element, path: Path) -> None:
     """
     path.parent.mkdir(parents=True, exist_ok=True)
     ElementTree(root).write(path, encoding='utf-8', xml_declaration=True)
-
-
-def _merged(*, spans: pd.DataFrame, shapes: gpd.GeoSeries) -> BaseGeometry:
-    """Join parts of edges into the longest lines possible.
-
-    Parameters
-    ----------
-    spans : pd.DataFrame
-        ``edge_id``, ``start`` and ``stop``. Parts may overlap.
-    shapes : gpd.GeoSeries
-        Lines by edge id.
-
-    Returns
-    -------
-    BaseGeometry
-        The lines.
-    """
-    pieces = [
-        cast(LineString, substring(shapes[edge_id], start, stop))
-        for edge_id, group in spans.groupby('edge_id')
-        for start, stop in _joined(
-            spans=zip(group['start'], group['stop'], strict=True),
-        )
-    ]
-    return shapely.line_merge(shapely.MultiLineString(pieces))
-
-
-def _joined(*, spans: Iterable[Span]) -> list[Span]:
-    """Join spans that overlap or touch.
-
-    Parameters
-    ----------
-    spans : Iterable[Span]
-        The spans.
-
-    Returns
-    -------
-    list[Span]
-        Spans that are apart, in order. Those with no length are left out.
-    """
-    joined: list[Span] = []
-    for start, stop in sorted(spans):
-        if joined and start <= joined[-1][1]:
-            joined[-1] = (joined[-1][0], max(stop, joined[-1][1]))
-        elif stop > start:
-            joined.append((start, stop))
-    return joined
 
 
 def _frame_rect(
@@ -514,65 +462,3 @@ def _draw_lines(
                 stroke_linecap='round',
                 stroke_linejoin='round',
             )
-
-
-def _draw_places(
-    *, parent: Element, sheet: Sheet, places: gpd.GeoDataFrame,
-) -> None:
-    """Name the places, with a dot at stations and Park & Ride sites.
-
-    Parameters
-    ----------
-    parent : Element
-        The element to draw into.
-    sheet : Sheet
-        The sheet.
-    places : gpd.GeoDataFrame
-        ``kind``, ``name`` and a point.
-    """
-    group = add(parent, 'g', id='places', fill=INK, font_size=NAME_SIZE)
-    shown = places[places.within(shapely.box(*sheet.extent))]
-    for kind, name, point in zip(
-        shown['kind'], shown['name'], shown.geometry, strict=True,
-    ):
-        spot = sheet.to_paper(geometry=point)
-        dotted = kind in DOT_KINDS
-        if dotted:
-            add(group, 'circle', cx=spot.x, cy=spot.y, r=DOT / 2)
-        add(
-            group,
-            'text',
-            name,
-            x=spot.x + (DOT if dotted else 0),
-            y=spot.y + BASELINE * NAME_SIZE,
-            text_anchor=None if dotted else 'middle',
-        )
-
-
-def _draw_routes(
-    *, parent: Element, sheet: Sheet, routes: gpd.GeoDataFrame,
-) -> None:
-    """Draw one path per route, with coaches dashed.
-
-    Parameters
-    ----------
-    parent : Element
-        The element to draw into.
-    sheet : Sheet
-        The sheet.
-    routes : gpd.GeoDataFrame
-        The routes, from `route_lines`.
-    """
-    group = add(
-        parent, 'g', id='routes', fill='none', stroke_width=ROUTE_WIDTH,
-        stroke_linejoin='round',
-    )
-    for index, route in enumerate(routes.itertuples()):
-        add(
-            group,
-            'path',
-            id=f'route-{route.operator}-{route.route}',
-            d=path_data(geometry=sheet.to_paper(geometry=route.geometry)),
-            stroke=ROUTE_COLOURS[index % len(ROUTE_COLOURS)],
-            stroke_dasharray=COACH_DASH if route.coach else None,
-        )

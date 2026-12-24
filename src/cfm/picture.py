@@ -13,7 +13,15 @@ from shapely import LineString, MultiLineString, Point
 from shapely.geometry.base import BaseGeometry
 from shapely.ops import substring
 
-from cfm.drawing import BASELINE, FONT, INK, Tables, draw_base, step_spans
+from cfm.drawing import (
+    BASELINE,
+    FONT,
+    INK,
+    Tables,
+    draw_base,
+    draw_places,
+    step_spans,
+)
 from cfm.elements import add, path_data
 from cfm.settings import Box
 from cfm.sheet import MILLIMETRES, Sheet, grown
@@ -83,8 +91,8 @@ def draw_pattern(
         parent=ground,
         sheet=sheet,
         base=_cut(base=tables.base, box=sheet.extent),
-        places=tables.places,
     )
+    draw_places(parent=ground, sheet=sheet, places=tables.places)
     _draw_grid(parent=root, sheet=sheet)
     # The path goes over the grid and is cut at the frame.
     over = add(root, 'g', clip_path=FRAME_CLIP)

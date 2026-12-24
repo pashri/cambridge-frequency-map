@@ -6,11 +6,13 @@ import numpy as np
 import shapely
 from numpy.typing import ArrayLike, NDArray
 from pyproj import Transformer
+from shapely import Point
 from shapely.geometry.base import BaseGeometry
 
 from cfm.settings import Box, Settings
 
 MILLIMETRES: Final[int] = 1000  # per metre
+FOOT: Final[float] = 6  # mm of an inset's page under its frame
 TO_GRID: Final[Transformer] = Transformer.from_crs(
     'EPSG:4326', 'EPSG:27700', always_xy=True,
 )
@@ -90,6 +92,26 @@ class Sheet:
 
         return shapely.transform(geometry, place)
 
+    def to_ground(self, *, geometry: Point) -> Point:
+        """Move a place from the paper to the ground.
+
+        Parameters
+        ----------
+        geometry : Point
+            The place in mm, with y pointing down.
+
+        Returns
+        -------
+        Point
+            The place in metres on the National Grid.
+        """
+        west, _, _, north = self.extent
+        left, top = self.origin
+        return Point(
+            west + self.metres(millimetres=geometry.x - left),
+            north - self.metres(millimetres=geometry.y - top),
+        )
+
     def metres(self, *, millimetres: float) -> float:
         """Return the ground length of a length on paper.
 
@@ -125,6 +147,31 @@ def sheet_from(*, settings: Settings) -> Sheet:
         extent=settings.sheet.extent,
         scale=settings.sheet.scale,
         origin=settings.sheet.origin,
+    )
+
+
+def inset_sheet(*, extent: Box, scale: int) -> Sheet:
+    """Make the page of an inset, with its frame at the top.
+
+    Parameters
+    ----------
+    extent : Box
+        Ground shown, in metres on the National Grid.
+    scale : int
+        Ground distance over paper distance.
+
+    Returns
+    -------
+    Sheet
+        The page, as wide as its frame.
+    """
+    west, south, east, north = extent
+    return Sheet(
+        width=(east - west) * MILLIMETRES / scale,
+        height=(north - south) * MILLIMETRES / scale + FOOT,
+        extent=extent,
+        scale=scale,
+        origin=(0, 0),
     )
 
 

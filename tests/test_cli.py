@@ -1,7 +1,11 @@
 """Tests for the command line."""
 import argparse
 import json
+import os
+import re
 import shutil
+import subprocess
+import sys
 from collections.abc import Callable
 from datetime import date
 from http import HTTPStatus
@@ -313,23 +317,136 @@ def test_main_paths_checks_relations(
     assert set(checks.loc[~checked, 'verdict']) == {'unchecked'}
 
 
-@pytest.mark.usefixtures('_stored')
-def test_main_draw_writes_map(tmp_path: Path) -> None:
-    """The draw command draws every route that has a path."""
-    arguments = ['--data', str(tmp_path), '--config', str(CONFIG)]
-    for command in (
-        'base', 'streets', 'timetable', 'paths', 'network', 'counts',
-        'draw',
-    ):
-        assert main([*arguments, command]) == 0
-    text = (tmp_path / 'out' / 'map.svg').read_text(encoding='utf-8')
-    build = tmp_path / 'build'
-    fitted = pd.read_parquet(build / 'steps.parquet')['pattern_id']
-    patterns = pd.read_parquet(build / 'patterns.parquet')
-    drawn = patterns[patterns['pattern_id'].isin(fitted)]
-    routes = drawn[['operator', 'route']].drop_duplicates()
-    assert not routes.empty
-    assert text.count('id="route-') == len(routes)
+@pytest.fixture
+def counted_store(fitted_store: list[str]) -> list[str]:
+    """Run every command that comes before the drawings.
+
+    Parameters
+    ----------
+    fitted_store : list[str]
+        Arguments that point to the small sources and their tables.
+
+    Returns
+    -------
+    list[str]
+        What goes before the name of a command.
+    """
+    for command in ('network', 'counts'):
+        assert main([*fitted_store, command]) == 0
+    return fitted_store
+
+
+def test_draw_writes_three_files(
+    tmp_path: Path, counted_store: list[str],
+) -> None:
+    """The map has every route that is on a street, and has two insets."""
+    assert main([*counted_store, 'draw']) == 0
+    out = tmp_path / 'out'
+    assert {path.name for path in out.glob('*.svg')} == {
+        'map.svg', 'centre.svg', 'hospital.svg', 'network.svg',
+    }
+    counts = pd.read_parquet(tmp_path / 'build' / 'counts.parquet')
+    patterns = pd.read_parquet(tmp_path / 'build' / 'patterns.parquet')
+    assert counts['route'].nunique() < len(patterns)
+    assert routes_drawn(path=out / 'map.svg') == set(counts['route'])
+    assert routes_drawn(path=out / 'hospital.svg')
+
+
+def routes_drawn(*, path: Path) -> set[str]:
+    """List the routes in a drawing.
+
+    Parameters
+    ----------
+    path : Path
+        The drawing.
+
+    Returns
+    -------
+    set[str]
+        The routes of all its lines.
+    """
+    return {
+        route
+        for routes in re.findall(
+            'data-routes="([^"]*)"', path.read_text(encoding='utf-8'),
+        )
+        for route in routes.split()
+    }
+
+
+@pytest.mark.parametrize(
+    ('table', 'command'), [('steps', 'network'), ('chains', 'counts')],
+)
+def test_draw_refuses_old_chains(
+    *,
+    tmp_path: Path,
+    counted_store: list[str],
+    caplog: pytest.LogCaptureFixture,
+    table: str,
+    command: str,
+) -> None:
+    """With a table that changed later, it says what to run."""
+    path = tmp_path / 'build' / f'{table}.parquet'
+    pd.read_parquet(path).iloc[:-1].to_parquet(path)
+    caplog.clear()
+    assert main([*counted_store, 'draw']) == 1
+    message, = [record.getMessage() for record in caplog.records]
+    assert message.endswith(f'; run cfm {command}')
+    assert not (tmp_path / 'out' / 'map.svg').exists()
+
+
+def test_draw_logs_problems(
+    config: Path, fitted_store: list[str], caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A box that is not where buses go is a warning of its view."""
+    (config / 'layout.toml').write_text(
+        '[[box]]\nname = "Far"\nlabel = ["Far"]\n'
+        'points = [[1, 2]]\nviews = ["centre"]\n',
+        encoding='utf-8',
+    )
+    for command in ('network', 'counts'):
+        assert main([*fitted_store, command]) == 0
+    caplog.clear()
+    assert main([*fitted_store, 'draw']) == 0
+    assert warnings_in(caplog=caplog)[:2] == [
+        'centre: box "Far": no junction within 60 m of 1, 2',
+        'centre: box "Far": not made, its points are at fewer than two '
+        'junctions',
+    ]
+
+
+def test_draw_no_order_is_one_line(
+    counted_store: list[str],
+    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """When the solver runs out of time, the command says so and fails."""
+    monkeypatch.setattr('cfm.order.TIME_LIMIT', 0)
+    caplog.clear()
+    assert main([*counted_store, 'draw']) == 1
+    assert [record.levelname for record in caplog.records] == ['ERROR']
+
+
+def test_draw_same_for_any_hash_seed(
+    tmp_path: Path, counted_store: list[str],
+) -> None:
+    """The drawings do not depend on how Python hashes text."""
+    drawn = []
+    for seed in ('1', '2'):
+        subprocess.run(
+            [
+                sys.executable, '-c',
+                'import sys; from cfm.cli import main; '
+                'sys.exit(main(sys.argv[1:]))',
+                *counted_store, 'draw',
+            ],
+            env={**os.environ, 'PYTHONHASHSEED': seed},
+            check=True,
+            timeout=120,
+        )
+        drawn.append(files_in(folder=tmp_path / 'out'))
+    assert 'hospital.svg' in drawn[0]
+    assert drawn[0] == drawn[1]
 
 
 @pytest.mark.usefixtures('_stored')
@@ -393,7 +510,8 @@ def test_build_runs_every_stage(
         'network.json', 'counts.parquet', 'counts.json',
     }
     assert {
-        'map.svg', 'network.svg', 'proof/index.html', 'proof/WHIP-U1-1.svg',
+        'map.svg', 'centre.svg', 'hospital.svg', 'network.svg',
+        'proof/index.html', 'proof/WHIP-U1-1.svg',
     } <= set(files_in(folder=tmp_path / 'out'))
     checks = pd.read_parquet(tmp_path / 'build' / 'checks.parquet')
     assert set(checks['verdict']) == {'unchecked'}

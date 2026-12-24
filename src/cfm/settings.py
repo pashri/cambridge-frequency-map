@@ -552,7 +552,7 @@ def _fits_class(*, name: str, value: Any) -> bool:
 
 
 def _inset_problems(*, insets: Mapping[str, Any]) -> list[str]:
-    """Find the insets whose ground is not a box.
+    """Find wrong values in the table of the insets.
 
     Parameters
     ----------
@@ -562,13 +562,18 @@ def _inset_problems(*, insets: Mapping[str, Any]) -> list[str]:
     Returns
     -------
     list[str]
-        One problem for each, empty when fine.
+        One problem for each wrong value, empty when fine.
     """
-    return [
+    scale = insets['scale']
+    problems = [
         f'insets.{name} is not [west, south, east, north]'
         for name in ('centre', 'hospital')
         if not _is_box(value=insets[name])
     ]
+    whole = isinstance(scale, int) and not isinstance(scale, bool)
+    if whole and scale > 0:
+        return problems
+    return ['insets.scale is not a whole number above 0', *problems]
 
 
 def _is_box(*, value: Any) -> bool:

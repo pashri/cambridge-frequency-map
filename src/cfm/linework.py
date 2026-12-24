@@ -1,4 +1,4 @@
-"""Drawings of the network."""
+"""The lines of the map, and the page to check the network."""
 from collections import defaultdict
 from collections.abc import Iterator, Sequence
 from typing import Final
@@ -9,10 +9,16 @@ import shapely
 from shapely import Point
 
 from cfm.corrections import Corrections
-from cfm.drawing import INK, Tables, draw_page
+from cfm.drawing import BASELINE, INK, WHITE, Tables, draw_page, draw_places
 from cfm.elements import add, path_data
 from cfm.network import Network
+from cfm.ribbons import LEADING, TYPE, Cloth
+from cfm.runs import DASHED, Run, make_runs
+from cfm.settings import LineSettings
 from cfm.sheet import Sheet
+
+DASH: Final[str] = '1.1 0.5'  # mm
+BOX_EDGE: Final[float] = 0.45  # mm
 
 USED: Final[tuple[str, float]] = ('#6F6F6F', 0.15)  # width in mm
 NETWORK: Final[tuple[str, float]] = ('#C2316B', 0.4)  # width in mm
@@ -21,6 +27,138 @@ TURN: Final[tuple[str, float]] = ('#1467B8', 0.3)  # width in mm
 TURN_RING: Final[float] = 1.3  # mm, radius
 CORRECTION: Final[tuple[str, float]] = ('#2C8C4A', 0.35)  # width in mm
 CROSS: Final[str] = 'M-1.2 -1.2L1.2 1.2M-1.2 1.2L1.2 -1.2'  # mm
+
+
+def draw_map(
+    *, sheet: Sheet, tables: Tables, cloth: Cloth, settings: LineSettings,
+) -> Element:
+    """Draw the lines over the base map.
+
+    Parameters
+    ----------
+    sheet : Sheet
+        The sheet.
+    tables : Tables
+        The base map and the places.
+    cloth : Cloth
+        The lines on that sheet.
+    settings : LineSettings
+        Colour of each class.
+
+    Returns
+    -------
+    Element
+        The root of the SVG, whose unit is 1 mm.
+    """
+    root, content = draw_page(sheet=sheet, base=tables.base)
+    draw_ribbons(parent=content, cloth=cloth, settings=settings)
+    draw_boxes(parent=content, cloth=cloth)
+    draw_places(
+        parent=content, sheet=sheet, places=tables.places, over_lines=True,
+    )
+    return root
+
+
+def draw_ribbons(
+    *, parent: Element, cloth: Cloth, settings: LineSettings,
+) -> None:
+    """Draw the lines, each over a white edge, with the best class on top.
+
+    Parameters
+    ----------
+    parent : Element
+        The element to draw into.
+    cloth : Cloth
+        The lines.
+    settings : LineSettings
+        Colour of each class.
+    """
+    group = add(parent, 'g', id='lines', stroke_linejoin='round')
+    for run in make_runs(ribbons=cloth.ribbons):
+        if not run.edge.is_empty:
+            add(
+                group,
+                'path',
+                class_='edge',
+                d=path_data(geometry=run.edge),
+                fill=WHITE,
+                fill_rule='evenodd',
+            )
+        colour = settings.colours[run.kind]
+        _draw_run(parent=group, run=run, colour=colour)
+        if not run.specks.is_empty:
+            add(
+                group,
+                'path',
+                class_='speck',
+                d=path_data(geometry=run.specks),
+                fill=colour,
+            )
+
+
+def _draw_run(*, parent: Element, run: Run, colour: str) -> None:
+    """Draw a path for each part of a run.
+
+    Parameters
+    ----------
+    parent : Element
+        The element to draw into.
+    run : Run
+        The run. Its dashes run on from part to part.
+    colour : str
+        Its colour.
+    """
+    dashed = run.kind in DASHED
+    for part in run.parts:
+        add(
+            parent,
+            'path',
+            class_=run.kind.value,
+            data_routes=' '.join(part.routes),
+            d=path_data(geometry=part.line),
+            fill='none',
+            stroke=colour,
+            stroke_width=run.width,
+            stroke_dasharray=DASH if dashed else None,
+            stroke_dashoffset=part.offset if dashed else None,
+        )
+
+
+def draw_boxes(*, parent: Element, cloth: Cloth) -> None:
+    """Draw the boxes, each with its label in the middle.
+
+    Parameters
+    ----------
+    parent : Element
+        The element to draw into.
+    cloth : Cloth
+        The boxes.
+    """
+    group = add(parent, 'g', id='boxes')
+    for node, outline in cloth.outlines.items():
+        add(
+            group,
+            'path',
+            d=path_data(geometry=outline),
+            fill=WHITE,
+            stroke=INK,
+            stroke_width=BOX_EDGE,
+            stroke_linejoin='round',
+        )
+        middle, label = outline.centroid, cloth.labels[node]
+        top = middle.y - (len(label) - 1) / 2 * LEADING * TYPE
+        for line, text in enumerate(label):
+            add(
+                group,
+                'text',
+                text,
+                x=middle.x,
+                y=top + (line * LEADING + BASELINE) * TYPE,
+                font_size=TYPE,
+                font_weight='bold',
+                text_anchor='middle',
+                fill=INK,
+            )
 
 
 def draw_network(
@@ -52,9 +190,8 @@ def draw_network(
         The root of the SVG, whose unit is 1 mm. A node's title is its
         easting and northing, as a point of ``layout.toml``.
     """
-    root, content = draw_page(
-        sheet=sheet, base=tables.base, places=tables.places,
-    )
+    root, content = draw_page(sheet=sheet, base=tables.base)
+    draw_places(parent=content, sheet=sheet, places=tables.places)
     _draw_used(parent=content, sheet=sheet, streets=tables.streets)
     _draw_streets(parent=content, sheet=sheet, network=network)
     _draw_corrections(parent=content, sheet=sheet, corrections=corrections)

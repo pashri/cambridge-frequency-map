@@ -32,7 +32,6 @@ PULL: Final[float] = 0.05  # of the way home, in each round
 LINK_FADE: Final[float] = 80  # metres, where a link became a node
 MOVE_FADE: Final[float] = 250  # metres, where a node moved
 WHOLE: Final[float] = 400  # metres; a shorter street moves all along
-SMOOTH: Final[float] = 14  # metres; standard deviation
 NEAR: Final[float] = 1e-6  # metres; a shorter move has no direction
 
 type Numbers = NDArray[np.int64]
@@ -72,7 +71,9 @@ class Room(NamedTuple):
     want: float
 
 
-def merge_box(*, ground: Ground, box: BusBox) -> tuple[Ground, list[str]]:
+def merge_box(
+    *, ground: Ground, box: BusBox, smooth: float,
+) -> tuple[Ground, list[str]]:
     """Make the nodes of a box one, at their mean.
 
     Parameters
@@ -82,6 +83,8 @@ def merge_box(*, ground: Ground, box: BusBox) -> tuple[Ground, list[str]]:
     box : BusBox
         The box. Each of its points stands for the nearest node that is
         not a box yet.
+    smooth : float
+        Distance that a street is smoothed over when it moves, in metres.
 
     Returns
     -------
@@ -107,6 +110,7 @@ def merge_box(*, ground: Ground, box: BusBox) -> tuple[Ground, list[str]]:
             [ground.network.nodes[node].coords[0] for node in nodes], axis=0,
         ),
         fade=BOX_FADE,
+        smooth=smooth,
     )
     boxes = {**ground.boxes, min(nodes): box.label}
     return replace(merged, boxes=boxes), problems
@@ -182,7 +186,11 @@ def _box_fault(
 
 
 def fold_stubs(
-    *, ground: Ground, widths: Mapping[int, float], scale: int,
+    *,
+    ground: Ground,
+    widths: Mapping[int, float],
+    scale: int,
+    smooth: float,
 ) -> Ground:
     """Fold away the links and dead ends that are too short to draw.
 
@@ -194,6 +202,8 @@ def fold_stubs(
         Width of the bundle on each street in mm.
     scale : int
         Ground distance over paper distance.
+    smooth : float
+        Distance that a street is smoothed over when it moves, in metres.
 
     Returns
     -------
@@ -213,6 +223,7 @@ def fold_stubs(
             gone=[stub],
             place=np.array(ground.network.nodes[kept].coords[0]),
             fade=LINK_FADE,
+            smooth=smooth,
         )
     return ground
 
@@ -252,7 +263,11 @@ def _shortest_stub(
 
 
 def make_room(
-    *, ground: Ground, widths: Mapping[int, float], scale: int,
+    *,
+    ground: Ground,
+    widths: Mapping[int, float],
+    scale: int,
+    smooth: float,
 ) -> Ground:
     """Move junctions apart where wide bundles meet.
 
@@ -265,6 +280,8 @@ def make_room(
         no lines and needs no room.
     scale : int
         Ground distance over paper distance.
+    smooth : float
+        Distance that a street is smoothed over when it moves, in metres.
 
     Returns
     -------
@@ -283,6 +300,7 @@ def make_room(
             gone=[link],
             place=np.array(middle.coords[0]),
             fade=LINK_FADE,
+            smooth=smooth,
         )
     nodes = _pushed(ground=ground, widths=widths, scale=scale)
     streets = {
@@ -290,6 +308,7 @@ def make_room(
             street=street,
             nodes=nodes,
             fade=np.inf if street.line.length < WHOLE else MOVE_FADE,
+            smooth=smooth,
         )
         for number, street in ground.network.streets.items()
     }
@@ -576,6 +595,7 @@ def _merged(
     gone: Collection[int],
     place: Line,
     fade: float,
+    smooth: float,
 ) -> Ground:
     """Make several nodes one, and bring their streets to it.
 
@@ -591,6 +611,8 @@ def _merged(
         Where the one node goes.
     fade : float
         Metres over which a street follows its end.
+    smooth : float
+        Distance that a street is smoothed over when it moves, in metres.
 
     Returns
     -------
@@ -612,6 +634,7 @@ def _merged(
             ),
             nodes=places,
             fade=fade,
+            smooth=smooth,
         )
         for number, street in ground.network.streets.items()
         if number not in gone
@@ -624,7 +647,11 @@ def _merged(
 
 
 def _brought(
-    *, street: Street, nodes: Mapping[int, Point], fade: float,
+    *,
+    street: Street,
+    nodes: Mapping[int, Point],
+    fade: float,
+    smooth: float,
 ) -> Street:
     """Bring the ends of a street to its nodes.
 
@@ -636,6 +663,8 @@ def _brought(
         Position of each node.
     fade : float
         Metres over which the street follows its ends.
+    smooth : float
+        Distance that it is smoothed over, in metres.
 
     Returns
     -------
@@ -650,7 +679,7 @@ def _brought(
         return street
     moved = moved_ends(line=line, start=start, end=end, fade=fade)
     return replace(
-        street, line=LineString(smoothed(line=moved, smooth=SMOOTH)),
+        street, line=LineString(smoothed(line=moved, smooth=smooth)),
     )
 
 

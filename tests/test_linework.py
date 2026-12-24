@@ -1,4 +1,4 @@
-"""Tests for drawing the network."""
+"""Tests for drawing the lines and the network."""
 import re
 from collections.abc import Callable
 from typing import Final
@@ -7,13 +7,16 @@ from xml.etree.ElementTree import Element
 import geopandas as gpd
 import pandas as pd
 import pytest
-from shapely import LineString, Point
+from shapely import LineString, Point, box
 
 from cfm.corrections import Area, BusBox, Corrections, Join, Loop
 from cfm.drawing import CREDIT, Tables
-from cfm.linework import draw_network
+from cfm.frequency import Frequency
+from cfm.linework import draw_boxes, draw_map, draw_network, draw_ribbons
 from cfm.network import Network
 from cfm.osm import GRID
+from cfm.plan import View, views
+from cfm.ribbons import Cloth, Ribbon
 from cfm.settings import Settings
 from cfm.sheet import Sheet, sheet_from
 
@@ -84,27 +87,20 @@ def network(make_network: Callable[..., Network]) -> Network:
 
 
 @pytest.fixture
-def page(sheet: Sheet, network: Network) -> Element:
-    """Return the check page of the corner.
-
-    Parameters
-    ----------
-    sheet : Sheet
-        The sheet.
-    network : Network
-        The network.
+def tables() -> Tables:
+    """Return two streets, a base layer and a place.
 
     Returns
     -------
-    Element
-        The root of the drawing. Two patterns turn back at node 3.
+    Tables
+        The tables. Those of the timetable are empty.
     """
     empty = pd.DataFrame()
     lines = [
         LineString([(545000, 258005), (545500, 258005)]),
         LineString([(545505, 258000), (545505, 258500)]),
     ]
-    tables = Tables(
+    return Tables(
         base=gpd.GeoDataFrame(
             {'layer': ['residential']}, geometry=lines[:1], crs=GRID,
         ),
@@ -123,6 +119,26 @@ def page(sheet: Sheet, network: Network) -> Element:
         calls=empty,
         checks=empty,
     )
+
+
+@pytest.fixture
+def page(sheet: Sheet, tables: Tables, network: Network) -> Element:
+    """Return the check page of the corner.
+
+    Parameters
+    ----------
+    sheet : Sheet
+        The sheet.
+    tables : Tables
+        The tables.
+    network : Network
+        The network.
+
+    Returns
+    -------
+    Element
+        The root of the drawing. Two patterns turn back at node 3.
+    """
     turn = network.nodes[3]
     return draw_network(
         sheet=sheet,
@@ -220,3 +236,220 @@ def test_draw_network_true_size_with_credit(
     assert page.get('width') == f'{sheet.width}mm'
     assert page.find("g[@clip-path='url(#frame)']") is not None
     assert [text.text for text in page.findall('text')] == [CREDIT]
+
+
+def ribbon(
+    *,
+    kind: Frequency,
+    line: LineString,
+    street: int,
+    routes: tuple[str, ...] = ('SCCM:1',),
+) -> Ribbon:
+    """Make the ribbon of a street.
+
+    Parameters
+    ----------
+    kind : Frequency
+        Its class.
+    line : LineString
+        Its line in mm.
+    street : int
+        The street.
+    routes : tuple[str, ...]
+        Its routes.
+
+    Returns
+    -------
+    Ribbon
+        The ribbon, 1 mm wide.
+    """
+    end = street, routes[0]
+    return Ribbon(
+        tips=((end, 0), (end, 1)), kind=kind, routes=routes, line=line,
+        width=1,
+    )
+
+
+@pytest.fixture
+def cloth() -> Cloth:
+    """Return a frequent, a rare and a coach line, and a box.
+
+    Returns
+    -------
+    Cloth
+        The cloth.
+    """
+    return Cloth(
+        ribbons=(
+            ribbon(
+                kind=Frequency.FREQUENT,
+                line=LineString([(100, 100), (120, 100)]),
+                street=1,
+                routes=('SCCM:1', 'SCCM:2'),
+            ),
+            ribbon(
+                kind=Frequency.RARE,
+                line=LineString([(110, 90), (110, 110)]),
+                street=2,
+            ),
+            ribbon(
+                kind=Frequency.COACH,
+                line=LineString([(115, 90), (115, 110)]),
+                street=3,
+            ),
+        ),
+        outlines={7: box(140, 100, 150, 108)},
+        labels={7: ('Drummer', 'Street')},
+        tight=(),
+    )
+
+
+def test_draw_ribbons_order_and_attributes(
+    cloth: Cloth, map_settings: Settings,
+) -> None:
+    """Each line has its class and routes, over white, the best on top."""
+    parent = Element('g')
+    draw_ribbons(parent=parent, cloth=cloth, settings=map_settings.lines)
+    paths = list(layer(root=parent, name='lines'))
+    assert [path.get('class') for path in paths] == [
+        'edge', 'coach', 'edge', 'rare', 'edge', 'frequent',
+    ]
+    assert [path.get('data-routes') for path in paths[1::2]] == [
+        'SCCM:1', 'SCCM:1', 'SCCM:1 SCCM:2',
+    ]
+    assert [path.get('stroke') for path in paths[1::2]] == [
+        '#5B5B5B', '#9C9C94', '#40106E',
+    ]
+    assert [path.get('stroke-dasharray') for path in paths[1::2]] == [
+        None, '1.1 0.5', None,
+    ]
+    assert {path.get('fill') for path in paths[::2]} == {'#FFFFFF'}
+    assert paths[-1].get('d') == 'M100 100L120 100'
+    assert paths[-1].get('stroke-linecap') is None
+    numbers = re.findall(r'[\d.]+', paths[-2].get('d') or '')
+    assert {float(number) for number in numbers[1::2]} == {99.3, 100.7}
+
+
+def test_draw_ribbons_dashes_run_on(map_settings: Settings) -> None:
+    """Where the routes of a rare line change, its dashes go on."""
+    long = ribbon(
+        kind=Frequency.RARE, line=LineString([(0, 0), (10, 0)]), street=1,
+        routes=('A', 'B'),
+    )
+    after = ribbon(
+        kind=Frequency.RARE, line=LineString([(12, 0), (20, 0)]), street=2,
+    )
+    bend = Ribbon(
+        tips=(long.tips[1], after.tips[0]),
+        kind=Frequency.RARE,
+        routes=after.routes,
+        line=LineString([(10, 0), (12, 0)]),
+        width=1,
+    )
+    parent = Element('g')
+    draw_ribbons(
+        parent=parent,
+        cloth=Cloth(
+            ribbons=(long, after, bend), outlines={}, labels={}, tight=(),
+        ),
+        settings=map_settings.lines,
+    )
+    edge, first, second = layer(root=parent, name='lines')
+    assert edge.get('class') == 'edge'
+    assert (first.get('d'), first.get('stroke-dashoffset')) == (
+        'M0 0L10 0', '0',
+    )
+    assert (second.get('d'), second.get('stroke-dashoffset')) == (
+        'M9.9 0L20 0', '9.9',
+    )
+
+
+def test_draw_ribbons_fills_specks(map_settings: Settings) -> None:
+    """A tiny hole inside a line has the colour of its class."""
+    parent = Element('g')
+    ring = LineString([(0, 0), (1.2, 0), (1.2, 1.2), (0, 1.2), (0, 0)])
+    draw_ribbons(
+        parent=parent,
+        cloth=Cloth(
+            ribbons=(ribbon(kind=Frequency.REGULAR, line=ring, street=1),),
+            outlines={},
+            labels={},
+            tight=(),
+        ),
+        settings=map_settings.lines,
+    )
+    speck = list(layer(root=parent, name='lines'))[-1]
+    assert speck.get('class') == 'speck'
+    assert speck.get('fill') == '#C2316B'
+
+
+def test_draw_boxes_label(cloth: Cloth) -> None:
+    """A box has an edge and one text per line of its label."""
+    parent = Element('g')
+    draw_boxes(parent=parent, cloth=cloth)
+    group = layer(root=parent, name='boxes')
+    shape, = group.findall('path')
+    assert (shape.get('fill'), shape.get('stroke')) == ('#FFFFFF', '#2B2B2B')
+    assert shape.get('stroke-width') == '0.45'
+    texts = group.findall('text')
+    assert [text.text for text in texts] == ['Drummer', 'Street']
+    assert {text.get('x') for text in texts} == {'145'}
+    assert {text.get('font-size') for text in texts} == {'1.9'}
+    assert {text.get('font-weight') for text in texts} == {'bold'}
+    heights = [float(text.get('y') or 0) for text in texts]
+    assert sum(heights) / 2 == pytest.approx(104 + 0.35 * 1.9, abs=0.01)
+    assert heights[1] - heights[0] == pytest.approx(1.9 * 1.15, abs=0.02)
+
+
+@pytest.fixture(params=['main', 'centre', 'hospital'])
+def view(request: pytest.FixtureRequest, map_settings: Settings) -> View:
+    """Return each drawing in turn.
+
+    Parameters
+    ----------
+    request : pytest.FixtureRequest
+        Has the name of the drawing.
+    map_settings : Settings
+        The settings.
+
+    Returns
+    -------
+    View
+        The drawing.
+    """
+    return next(
+        view
+        for view in views(settings=map_settings)
+        if view.name == request.param
+    )
+
+
+def test_draw_map_credit_is_on_the_page(
+    view: View, tables: Tables, cloth: Cloth, map_settings: Settings,
+) -> None:
+    """The credit is under the frame, and on the paper."""
+    root = draw_map(
+        sheet=view.sheet,
+        tables=tables,
+        cloth=cloth,
+        settings=map_settings.lines,
+    )
+    credit, = root.findall('text')
+    assert credit.text == CREDIT
+    bottom = view.sheet.frame[3]
+    assert bottom + 2 < float(credit.get('y') or 0) < view.sheet.height - 1
+    assert root.get('height') == f'{view.sheet.height}mm'
+
+
+def test_draw_map_layer_order(
+    sheet: Sheet, tables: Tables, cloth: Cloth, map_settings: Settings,
+) -> None:
+    """Lines, boxes and names are over the base, and cut at the frame."""
+    root = draw_map(
+        sheet=sheet, tables=tables, cloth=cloth, settings=map_settings.lines,
+    )
+    content = root.find("g[@clip-path='url(#frame)']")
+    assert content is not None
+    names = [group.get('id') for group in content.findall('g')]
+    assert names[-4:] == ['rail', 'lines', 'boxes', 'places']
+    assert layer(root=root, name='places').get('stroke') == '#FFFFFF'

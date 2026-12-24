@@ -5,9 +5,10 @@ sheet.
 
 It shows the streets, railways, water and green space of the city and the
 villages around it, with every bus and coach route that stops there in one
-normal week of term. Each route is a thin line along the streets it uses. The
-lines do not show how often buses run. A proof sheet lists the routes whose
-streets need checking by eye.
+normal week of term. The colour and the width of a line say how often buses run
+in the middle of a weekday, and lines on one street are side by side. Two insets
+at 1:10,000 show the city centre and the hospital. A proof sheet lists the
+routes whose streets need checking by eye.
 
 Data goes in `data/`, which is not committed.
 
@@ -23,8 +24,8 @@ uv run cfm build --refresh
 ```
 
 This downloads the sources, then runs `base`, `streets`, `timetable`, `paths`,
-`network`, `counts`, `draw` and `proof` in that order. It writes the map to
-`data/out/map.svg` and the proof sheet to `data/out/proof/index.html`. The
+`network`, `counts`, `draw` and `proof` in that order. It writes the map and its
+insets to `data/out/` and the proof sheet to `data/out/proof/index.html`. The
 stages take about three minutes.
 
 Leave out `--refresh` to build from the stored sources. The same sources and
@@ -92,6 +93,18 @@ inside = [551497, 259643]
 name = "A small square"
 inside = [544870, 257790]
 
+[[box]]
+name = "Station Place"
+label = ["Station", "Place"]
+points = [[546043, 257067], [546034, 256955]]
+views = ["main", "hospital"]
+
+[[by_class]]
+name = "Around Drummer Street"
+centre = [545260, 258380]
+radius = 400
+views = ["centre"]
+
 [[shared]]
 name = "114, run by two operators"
 routes = ["A2BR:114", "STCB:114"]
@@ -102,8 +115,16 @@ routes = ["A2BR:114", "STCB:114"]
 - `[[collapse]]` shrinks a loop of streets to one junction. `inside` is a point
   within the loop, which is at most 1,200 m round.
 - `[[keep]]` stops a loop from being shrunk. `inside` is a point within it.
+- `[[box]]` draws several junctions as one white box with a label, and lines end
+  at its edge. `points` has a point within 60 m of each junction, and `label`
+  has the lines of the text.
+- `[[by_class]]` gives each class one line, not each route, on the streets under
+  500 m whose middle is within `radius` metres of `centre`. It is for the
+  insets: the main map chooses for itself.
 - `[[shared]]` counts several routes as one, under the name of the first.
   `routes` has the operator's code and the route number of each.
+- `views` are the drawings that a box or an area is in: `main`, `centre` and
+  `hospital`.
 - `name` is the place or the route, for messages.
 
 Points are eastings and northings in metres on the National Grid (EPSG:27700).
@@ -113,6 +134,7 @@ and hold the pointer over a junction. Then run:
 ```sh
 uv run cfm network
 uv run cfm counts
+uv run cfm draw
 ```
 
 ## Sources
@@ -275,9 +297,38 @@ says to run `network` first.
 uv run cfm draw
 ```
 
-This reads the tables of `base`, `streets`, `timetable` and `paths` and writes
-`data/out/map.svg`: the base map with one thin line per route, at true size.
-Coaches are dashed. The colours only tell neighbouring routes apart.
+This reads the tables of every stage before it and writes three drawings at true
+size to `data/out/`:
+
+- `map.svg`: the whole sheet
+- `centre.svg`: the city centre inset
+- `hospital.svg`: the hospital inset, up to the station
+
+Each class has a line of its own colour and width, from `[lines]` in
+`config/map.toml`. The more frequent a line is, the nearer the top it is drawn.
+Rare lines are dashed. In the insets each route has its own line, but for the
+areas of `[[by_class]]`. On the main map each route has its own line until a
+street has too many for the width of `cap`; then the routes of a class share
+one.
+
+The lines of a street are in the order that makes the fewest cross at the
+junctions. Short streets between wide bundles are made longer or left out, so
+near busy junctions the lines are up to 3 mm from the street.
+
+Every line in a drawing has its class as its `class`, and its routes as its
+`data-routes`.
+
+The command warns of these, each with the drawing and the easting and northing:
+
+- a box that it cannot make
+- a junction where the bundles of two streets still overlap
+- a street whose lines changed after room was made for them
+- a line that hides a part of another for more than 3 mm, with the routes of
+  both; lines that join, that cross at 20 degrees or more, or that are under a
+  box do not count
+
+When a table or a settings file has changed since `network` or `counts` ran, the
+command stops and says which to run.
 
 ## Proof sheet
 

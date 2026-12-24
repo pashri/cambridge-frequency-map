@@ -16,6 +16,7 @@ from cfm.room import Ground, fold_stubs, make_room, merge_box
 
 MAIN: Final[int] = 25000  # ground distance over paper distance
 INSET: Final[int] = 10000  # ground distance over paper distance
+SMOOTH: Final[float] = 14  # metres
 LABEL: Final[tuple[str, ...]] = ('Bus', 'Station')
 SIDE: Final[int] = 6  # nodes along each side of a random network
 
@@ -360,6 +361,7 @@ def test_merge_box(station: Ground) -> None:
     ground, problems = merge_box(
         ground=station,
         box=box_at(places=[(0, 0), (60, 5), (60, 60), (0, 50)]),
+        smooth=SMOOTH,
     )
 
     assert not problems
@@ -387,6 +389,7 @@ def test_merge_box_ends_follow(station: Ground) -> None:
             station, network=replace(station.network, streets=streets),
         ),
         box=box_at(places=[(0, 0), (60, 0), (60, 60), (0, 60)]),
+        smooth=SMOOTH,
     )
 
     line = ground.network.streets[4].line
@@ -394,9 +397,30 @@ def test_merge_box_ends_follow(station: Ground) -> None:
     assert line.distance(Point(-55, 15)) < 0.01  # half way, 70 m from the end
 
 
+@pytest.mark.parametrize('smooth', [4, 40])
+def test_merge_box_smooths_as_told(station: Ground, smooth: float) -> None:
+    """A street that follows its box is as smooth as the setting asks."""
+    bent = LineString([(-300, 0), (-150, 60), (0, 0)])
+    street = replace(station.network.streets[4], line=bent)
+    ground, _ = merge_box(
+        ground=replace(station, network=replace(
+            station.network,
+            streets={**station.network.streets, 4: street},
+        )),
+        box=box_at(places=[(0, 0), (60, 0)]),
+        smooth=smooth,
+    )
+    corner = ground.network.streets[4].line.distance(Point(-150, 60))
+    assert (corner > 6) == (smooth > 14)
+
+
 def test_merge_box_leaves_its_input(station: Ground) -> None:
     """The ground that is passed in does not change."""
-    merge_box(ground=station, box=box_at(places=[(0, 0), (60, 60)]))
+    merge_box(
+        ground=station,
+        box=box_at(places=[(0, 0), (60, 60)]),
+        smooth=SMOOTH,
+    )
     assert len(station.network.nodes) == len(station.network.streets) == 8
     assert station.boxes == {}
     assert streets_of(chain=station.chains[0]) == [4, 0, 1, 6]
@@ -406,6 +430,7 @@ def test_merge_box_far_point_is_a_problem(station: Ground) -> None:
     """A point away from any node is named and left out."""
     ground, problems = merge_box(
         ground=station, box=box_at(places=[(0, 0), (60, 0), (30, 560)]),
+        smooth=SMOOTH,
     )
 
     problem, = problems
@@ -425,7 +450,9 @@ def test_merge_box_with_one_node_is_a_problem(
     station: Ground, places: list[Place],
 ) -> None:
     """A box needs two nodes."""
-    ground, problems = merge_box(ground=station, box=box_at(places=places))
+    ground, problems = merge_box(
+        ground=station, box=box_at(places=places), smooth=SMOOTH,
+    )
     assert ground == station
     assert 'Bus Station' in problems[-1]
 
@@ -439,6 +466,7 @@ def test_merge_box_with_a_long_street_inside_is_a_problem(
     ))
     ground, problems = merge_box(
         ground=before, box=box_at(places=[(0, 0), (300, 0)]),
+        smooth=SMOOTH,
     )
     assert ground == before
     problem, = problems
@@ -450,9 +478,11 @@ def test_merge_box_leaves_another_box(station: Ground) -> None:
     """The node of one box is not taken into the next."""
     first, _ = merge_box(
         ground=station, box=box_at(places=[(0, 0), (0, 60)]),
+        smooth=SMOOTH,
     )
     ground, problems = merge_box(
         ground=first, box=box_at(places=[(0, 30), (60, 0), (60, 60)]),
+        smooth=SMOOTH,
     )
     assert len(problems) == 1
     assert set(ground.boxes) == {0, 1}
@@ -466,6 +496,7 @@ def test_make_room_pushes_junctions_apart(
     before = pair(100)
     ground = make_room(
         ground=before, widths=dict.fromkeys(range(5), 6), scale=MAIN,
+        smooth=SMOOTH,
     )
 
     nodes, homes = ground.network.nodes, before.network.nodes
@@ -484,6 +515,7 @@ def test_make_room_moves_no_farther_than_the_limit(
     before = pair(300)
     ground = make_room(
         ground=before, widths=dict.fromkeys(range(5), 20), scale=MAIN,
+        smooth=SMOOTH,
     )
     moved = ground.network.nodes[0].distance(before.network.nodes[0])
     assert moved == pytest.approx(75)
@@ -495,6 +527,7 @@ def test_make_room_moves_as_far_as_it_needs(
     """A street stops growing at the room it wants."""
     ground = make_room(
         ground=pair(100), widths=dict.fromkeys(range(5), 4), scale=MAIN,
+        smooth=SMOOTH,
     )
     length = ground.network.streets[0].line.length
     assert 115 < length <= 130.1  # 1.2 mm and half of 4 mm at each end
@@ -516,6 +549,7 @@ def test_make_room_counts_the_angle(
     ))
     ground = make_room(
         ground=before, widths=dict.fromkeys(range(3), 6), scale=MAIN,
+        smooth=SMOOTH,
     )
     assert (ground.network.nodes[0] != before.network.nodes[0]) == moves
 
@@ -533,6 +567,7 @@ def test_make_room_leaves_open_road_alone(
     )
     assert make_room(
         ground=before, widths=dict.fromkeys(range(3), 1), scale=MAIN,
+        smooth=SMOOTH,
     ) == before
 
 
@@ -542,6 +577,7 @@ def test_make_room_shrinks_a_hopeless_link(
     """A link far too short becomes a node at its middle."""
     ground = make_room(
         ground=pair(20), widths=dict.fromkeys(range(5), 6), scale=MAIN,
+        smooth=SMOOTH,
     )
 
     assert set(ground.network.nodes) == {0, 2, 3, 4, 5}
@@ -563,6 +599,7 @@ def test_make_room_keeps_a_dead_end(
     ))
     ground = make_room(
         ground=before, widths=dict.fromkeys(range(3), 6), scale=MAIN,
+        smooth=SMOOTH,
     )
     assert set(ground.network.streets) == {0, 1, 2}
     assert ground.network.nodes[1].x > 40
@@ -576,6 +613,7 @@ def test_make_room_needs_no_room_without_lines(
     before = pair(20)
     assert make_room(
         ground=before, widths=dict.fromkeys(range(1, 5), 6), scale=MAIN,
+        smooth=SMOOTH,
     ) == before
 
 
@@ -589,6 +627,7 @@ def test_make_room_keeps_a_link_beside_a_twin(
     ))
     ground = make_room(
         ground=before, widths=dict.fromkeys(range(4), 6), scale=MAIN,
+        smooth=SMOOTH,
     )
     assert set(ground.network.streets) == {0, 1, 2, 3}
     assert not faults(ground=ground)
@@ -602,6 +641,7 @@ def test_make_room_never_moves_a_box(
     before = replace(pair(gap), boxes={0: LABEL})
     ground = make_room(
         ground=before, widths=dict.fromkeys(range(5), 6), scale=MAIN,
+        smooth=SMOOTH,
     )
 
     assert ground.boxes == before.boxes
@@ -625,6 +665,7 @@ def test_fold_stubs(
     )
     ground = fold_stubs(
         ground=before, widths=dict.fromkeys(range(3), 3), scale=scale,
+        smooth=SMOOTH,
     )
 
     if not folds:
@@ -662,6 +703,7 @@ def test_fold_stubs_between_junctions(
         ground=ground_of(network=make_network(nodes=nodes, streets=streets)),
         widths={**dict.fromkeys(streets, 6), 0: width},
         scale=MAIN,
+        smooth=SMOOTH,
     )
     assert (0 not in ground.network.streets) == folds
     assert ground.network.nodes[0] == Point(0, 0)
@@ -679,7 +721,9 @@ def test_fold_stubs_never_touches_a_box(
         )),
         boxes={0: LABEL},
     )
-    assert fold_stubs(ground=before, widths={0: 1, 1: 1}, scale=MAIN) == before
+    assert fold_stubs(
+        ground=before, widths={0: 1, 1: 1}, scale=MAIN, smooth=SMOOTH,
+    ) == before
 
 
 def test_fold_stubs_keeps_a_street_on_its_own(
@@ -692,7 +736,9 @@ def test_fold_stubs_keeps_a_street_on_its_own(
         ),
         chains=[[0]],
     )
-    assert fold_stubs(ground=before, widths={0: 1}, scale=MAIN) == before
+    assert fold_stubs(
+        ground=before, widths={0: 1}, scale=MAIN, smooth=SMOOTH,
+    ) == before
 
 
 @pytest.mark.parametrize('scale', [MAIN, INSET])
@@ -710,9 +756,13 @@ def test_ground_holds_together(seed: int, scale: int) -> None:
     boxed, problems = merge_box(ground=before, box=box_at(places=[
         (before.network.nodes[node].x, before.network.nodes[node].y)
         for node in (middle, middle + 1)
-    ]))
-    folded = fold_stubs(ground=boxed, widths=widths, scale=scale)
-    roomy = make_room(ground=folded, widths=widths, scale=scale)
+    ]), smooth=SMOOTH)
+    folded = fold_stubs(
+        ground=boxed, widths=widths, scale=scale, smooth=SMOOTH,
+    )
+    roomy = make_room(
+        ground=folded, widths=widths, scale=scale, smooth=SMOOTH,
+    )
 
     assert not problems
     node, = boxed.boxes

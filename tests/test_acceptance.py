@@ -1,7 +1,9 @@
 """Check of a whole build from the downloads of 2026-12-23."""
 import logging
+import re
+from collections import defaultdict
 from collections.abc import Sequence
-from itertools import pairwise
+from itertools import combinations, pairwise
 from pathlib import Path
 from typing import Final
 
@@ -9,6 +11,7 @@ import geopandas as gpd
 import pandas as pd
 import pytest
 import shapely
+from shapely.geometry.base import BaseGeometry
 
 from cfm.cli import main
 from cfm.drawing import Tables, load_tables
@@ -26,6 +29,9 @@ SOURCE_FILES: Final[tuple[str, ...]] = (
     'buses/2026-12-23.zip',
     'naptan/2026-12-23.csv',
 )
+MOST_TIGHT: Final[dict[str, int]] = {'main': 9, 'centre': 2, 'hospital': 2}
+NEAR: Final[float] = 0.6  # mm between lines that count as one
+WIDEST: Final[float] = 20  # mm; pieces further apart are other branches
 LEAST_AGREEMENT: Final[float] = 0.95  # share of a path
 
 
@@ -299,3 +305,158 @@ def test_acceptance_counts(
     assert len(empty) < 5
     for middle in empty.values():
         assert f'at ({middle.x:.0f}, {middle.y:.0f})' in caplog.text
+
+
+def breaks(*, text: str) -> dict[str, float]:
+    """Find the routes of a drawing with a break inside its frame.
+
+    Parameters
+    ----------
+    text : str
+        The SVG.
+
+    Returns
+    -------
+    dict[str, float]
+        Widest break in mm by route. One that a box covers, or whose sides
+        are at the frame, does not count.
+    """
+    inside = frame_of(text=text)
+    boxes = shapely.union_all([
+        shapely.Polygon(points_of(data=data))
+        for data in re.findall(
+            ' d="([^"]*)"', text[text.index('id="boxes"'):],
+        )
+    ])
+    lines = defaultdict(list)
+    for routes, data in re.findall('data-routes="(.*?)" d="(.*?)"', text):
+        for route in routes.split():
+            lines[route].append(shapely.LineString(points_of(data=data)))
+    widest = {
+        route: widest_gap(
+            line=shapely.union_all(parts), boxes=boxes, inside=inside,
+        )
+        for route, parts in lines.items()
+    }
+    return {route: gap for route, gap in widest.items() if gap}
+
+
+def frame_of(*, text: str) -> shapely.Polygon:
+    """Read the map frame of a drawing.
+
+    Parameters
+    ----------
+    text : str
+        The SVG.
+
+    Returns
+    -------
+    shapely.Polygon
+        The frame in mm.
+    """
+    frame = re.search(
+        '<rect x="(.*?)" y="(.*?)" width="(.*?)" height="(.*?)"', text,
+    )
+    assert frame
+    left, top, width, height = map(float, frame.groups())
+    return shapely.box(left, top, left + width, top + height)
+
+
+def widest_gap(
+    *, line: BaseGeometry, boxes: BaseGeometry, inside: shapely.Polygon,
+) -> float:
+    """Measure the widest gap between the pieces of a line.
+
+    Parameters
+    ----------
+    line : BaseGeometry
+        The line in mm.
+    boxes : BaseGeometry
+        Ground where gaps do not count.
+    inside : shapely.Polygon
+        The frame.
+
+    Returns
+    -------
+    float
+        Its width in mm, 0 when there is none away from the frame.
+    """
+    whole = shapely.union(line.buffer(NEAR / 2), boxes).intersection(inside)
+    gaps = [
+        shapely.shortest_line(one, two)
+        for one, two in combinations(
+            [
+                part
+                for part in shapely.get_parts(whole)
+                if part.intersects(line)
+            ],
+            2,
+        )
+    ]
+    return max((
+        gap.length
+        for gap in gaps
+        if gap.length < WIDEST and any(
+            shapely.Point(end).distance(inside.boundary) > NEAR
+            for end in gap.coords
+        )
+    ), default=0)
+
+
+def points_of(*, data: str) -> list[tuple[float, float]]:
+    """Read the points of a path with one line.
+
+    Parameters
+    ----------
+    data : str
+        Its ``d``.
+
+    Returns
+    -------
+    list[tuple[float, float]]
+        The points in mm.
+    """
+    numbers = [float(text) for text in re.findall(r'-?[\d.]+', data)]
+    return list(zip(numbers[::2], numbers[1::2], strict=True))
+
+
+@pytest.mark.data
+def test_acceptance_drawings(
+    _built: Path, map_extent: Box, caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Every route on the sheet is drawn, and few junctions are tight."""
+    assert main([
+        '--data', str(_built.parent), '--config', str(ROOT / 'config'),
+        'draw',
+    ]) == 0
+    out = _built.parent / 'out'
+    texts = {
+        name: (out / f'{name}.svg').read_text(encoding='utf-8')
+        for name in ('map', 'centre', 'hospital')
+    }
+    network = load_network(folder=_built)
+    counts = pd.read_parquet(_built / 'counts.parquet')
+    shown = [
+        number
+        for number, street in network.streets.items()
+        if street.line.intersects(shapely.box(*map_extent))
+    ]
+    wanted = set(counts.loc[counts['street'].isin(shown), 'route'])
+    drawn = {
+        route
+        for routes in re.findall('data-routes="([^"]*)"', texts['map'])
+        for route in routes.split()
+    }
+    assert wanted <= drawn
+    assert {name: breaks(text=text) for name, text in texts.items()} == {
+        'map': {}, 'centre': {}, 'hospital': {},
+    }
+    warnings = [record.getMessage() for record in caplog.records]
+    for name, most in MOST_TIGHT.items():
+        tight = [
+            text
+            for text in warnings
+            if text.startswith(f'{name}: the lines overlap')
+        ]
+        print(f'{name}: {len(tight)} tight junctions')
+        assert len(tight) <= most
