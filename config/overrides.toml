@@ -5,3 +5,235 @@
 # to = "0500CCITY419"
 # points = [[544870, 257790]]   # metres, EPSG:27700, in order
 # note = "Silver Street, not Mill Lane"
+
+[[via]]
+operator = "FLIX"
+route = "UK950"
+from = "2900T392"
+to = "0500CCITY478"
+points = [[545685, 258207]]
+note = "East Road, not Dover Street and Warkworth Terrace"
+
+[[via]]
+operator = "FLIX"
+route = "UK950"
+from = "0500CCITY478"
+to = "0500CCITY248"
+points = [[545219, 258368], [545210, 258272], [545379, 257989], [545249, 257667]]
+note = "Emmanuel Street, St Andrew's Street, Regent Street and Lensfield Road"
+
+[[via]]
+operator = "FLIX"
+route = "UK950"
+from = "0500CCITY478"
+to = "02900211"
+points = [[545219, 258368], [545210, 258272], [545379, 257989], [545249, 257667]]
+note = "Emmanuel Street, St Andrew's Street, Regent Street and Lensfield Road"
+
+[[via]]
+operator = "FLIX"
+route = "UK083"
+from = "0500CCITY478"
+to = "43000005002"
+points = [[545219, 258368], [545210, 258272], [545379, 257989], [545249, 257667], [544407, 259323]]
+note = "Emmanuel Street, St Andrew's Street, Regent Street, Lensfield Road and Castle Street"
+
+[[via]]
+operator = "NATX"
+route = "491"
+from = "0500CCITY477"
+to = "490016736W"
+points = [[545219, 258368], [545210, 258272], [545379, 257989], [545249, 257667]]
+note = "Emmanuel Street, St Andrew's Street, Regent Street and Lensfield Road"
+
+[[via]]
+operator = "NATX"
+route = "727"
+from = "0500CCITY477"
+to = "0500CCITY248"
+points = [[545219, 258368], [545210, 258272], [545379, 257989], [545249, 257667]]
+note = "Emmanuel Street, St Andrew's Street, Regent Street and Lensfield Road"
+
+[[via]]
+operator = "NATX"
+route = "727"
+from = "0500CCITY477"
+to = "1500IM187W"
+points = [[545219, 258368], [545210, 258272], [545379, 257989], [545249, 257667]]
+note = "Emmanuel Street, St Andrew's Street, Regent Street and Lensfield Road"
+
+[[via]]
+operator = "NATX"
+route = "728"
+from = "0500CCITY477"
+to = "0500CCITY248"
+points = [[545219, 258368], [545210, 258272], [545379, 257989], [545249, 257667]]
+note = "Emmanuel Street, St Andrew's Street, Regent Street and Lensfield Road"
+
+[[via]]
+operator = "NATX"
+route = "728"
+from = "0500CCITY477"
+to = "1500IM187W"
+points = [[545219, 258368], [545210, 258272], [545379, 257989], [545249, 257667]]
+note = "Emmanuel Street, St Andrew's Street, Regent Street and Lensfield Road"
+
+[[via]]
+operator = "FLIX"
+route = "UK950"
+from = "0500CCITY248"
+to = "0500CCITY478"
+points = [[545685, 258207]]
+note = "North on Parkside"
+
+[[via]]
+operator = "FLIX"
+route = "UK950"
+from = "02900211"
+to = "0500CCITY478"
+points = [[545685, 258207]]
+note = "North on Parkside"
+
+[[via]]
+operator = "FLIX"
+route = "UK950"
+from = "0500CCITY478"
+to = "2900T392"
+points = [[545407, 258538], [545454, 258701], [545666, 258770]]
+note = "North on Parkside, then Emmanuel Road, Maids Causeway and Newmarket Road"
+
+[[via]]
+operator = "NATX"
+route = "491"
+from = "0500CCITY477"
+to = "2900N12392"
+points = [[545407, 258538], [545454, 258701], [545666, 258770]]
+note = "North on Parkside, then Emmanuel Road, Maids Causeway and Newmarket Road"
+
+[[via]]
+operator = "NATX"
+route = "491"
+from = "0500CCITY477"
+to = "2900N12917"
+points = [[545407, 258538], [545454, 258701], [545666, 258770]]
+note = "North on Parkside, then Emmanuel Road, Maids Causeway and Newmarket Road"
+
+[[via]]
+operator = "NATX"
+route = "727"
+from = "0500CCITY477"
+to = "390020161"
+points = [[545407, 258538], [545454, 258701], [545666, 258770]]
+note = "North on Parkside, then Emmanuel Road, Maids Causeway and Newmarket Road"
+
+[[via]]
+operator = "NATX"
+route = "727"
+from = "0500CCITY477"
+to = "390020183"
+points = [[545407, 258538], [545454, 258701], [545666, 258770]]
+note = "North on Parkside, then Emmanuel Road, Maids Causeway and Newmarket Road"
+
+[[via]]
+operator = "NATX"
+route = "728"
+from = "0500CCITY477"
+to = "390020161"
+points = [[545407, 258538], [545454, 258701], [545666, 258770]]
+note = "North on Parkside, then Emmanuel Road, Maids Causeway and Newmarket Road"
+
+[[via]]
+operator = "NATX"
+route = "728"
+from = "0500CCITY477"
+to = "390020183"
+points = [[545407, 258538], [545454, 258701], [545666, 258770]]
+note = "North on Parkside, then Emmanuel Road, Maids Causeway and Newmarket Road"
+
+[[via]]
+operator = "FLIX"
+route = "UK083"
+from = "0500CCITY478"
+to = "2900N12911"
+points = [[545407, 258538], [545454, 258701], [545666, 258770]]
+note = "North on Parkside, then Emmanuel Road, Maids Causeway and Newmarket Road"
+
+[[via]]
+operator = "FLIX"
+route = "UK083"
+from = "43000005002"
+to = "0500CCITY478"
+points = [[546038, 259544], [545888, 258419], [545685, 258207]]
+note = "Elizabeth Way and East Road, then north on Parkside"
+
+[[via]]
+operator = "NATX"
+route = "777"
+from = "269030094"
+to = "0500CCITY477"
+points = [[546038, 259544], [545888, 258419], [545685, 258207]]
+note = "Elizabeth Way and East Road, then north on Parkside"
+
+[[via]]
+operator = "NATX"
+route = "777"
+from = "0500CCITY477"
+to = "269030094"
+points = [[545407, 258538], [545436, 259106]]
+note = "North on Parkside, then Emmanuel Road and Victoria Avenue"
+
+[[via]]
+operator = "NATX"
+route = "777"
+from = "0500CCITY477"
+to = "1500IM187G"
+points = [[545219, 258368], [545210, 258272], [545379, 257989], [545249, 257667]]
+note = "Emmanuel Street, St Andrew's Street, Regent Street and Lensfield Road"
+
+[[via]]
+operator = "NATX"
+route = "777"
+from = "1500IM187W"
+to = "0500CCITY477"
+points = [[545685, 258207]]
+note = "North on Parkside"
+
+[[via]]
+operator = "NATX"
+route = "786"
+from = "0500CCITY477"
+to = "0500CCITY248"
+points = [[545219, 258368], [545210, 258272], [545379, 257989], [545249, 257667]]
+note = "Emmanuel Street, St Andrew's Street, Regent Street and Lensfield Road"
+
+[[via]]
+operator = "NATX"
+route = "786"
+from = "0500CCITY248"
+to = "0500CCITY477"
+points = [[545685, 258207]]
+note = "North on Parkside"
+
+[[via]]
+operator = "FLIX"
+route = "UK066"
+from = "0500CCITY478"
+to = "0500CCITY248"
+points = [[545219, 258368], [545210, 258272], [545379, 257989], [545249, 257667]]
+note = "Emmanuel Street, St Andrew's Street, Regent Street and Lensfield Road"
+
+[[via]]
+operator = "FLIX"
+route = "UK066"
+from = "0500CCITY248"
+to = "0500CCITY478"
+points = [[545685, 258207]]
+note = "North on Parkside"
+
+[[via]]
+operator = "A2BR"
+route = "75"
+from = "0500CCITY417"
+to = "0500CCITY464"
+points = [[544893, 258106]]
+note = "Pembroke Street, not Botolph Lane"
