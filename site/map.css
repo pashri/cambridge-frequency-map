@@ -104,6 +104,14 @@ ul {
 .rare { --line: 3px dashed #9c9c94; }
 .coach { --line: 2px solid #5b5b5b; }
 
+.notes {
+  display: grid;
+  gap: 0.25rem;
+  max-width: 65ch;
+  padding-left: 1.25rem;
+  list-style: disc;
+}
+
 label {
   display: flex;
   align-items: center;

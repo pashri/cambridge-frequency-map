@@ -7,7 +7,9 @@ It shows the streets, railways, water and green space of the city and the
 villages around it, with every bus and coach route that stops there in one
 normal week of term. The colour and the width of a line say how often buses run
 in the middle of a weekday, and lines on one street are side by side. Two insets
-at 1:10,000 show the city centre and the hospital. A proof sheet lists the
+at 1:10,000 show the city centre and the hospital. Every line has tags with its
+route number, and the stops, the streets with buses and the places are marked.
+A proof sheet lists the
 routes whose streets need checking by eye.
 
 Data goes in `data/`, which is not committed.
@@ -52,6 +54,8 @@ These files are in `config/`:
 - `terms.toml`: school terms and half-term breaks
 - `overrides.toml`: corrections to the streets a route uses
 - `layout.toml`: corrections to how the lines are laid out
+- `labels.toml`: sizes of the tags, the stops and the names, the routes whose
+  tags have round ends, and districts that OpenStreetMap does not have
 
 ### Correct a route
 
@@ -131,7 +135,8 @@ routes = ["A2BR:114", "STCB:114"]
   600 m whose middle is within `radius` metres of `centre`. It is for the
   insets: the main map chooses for itself.
 - `[[shared]]` counts several routes as one, under the name of the first.
-  `routes` has the operator's code and the route number of each.
+  `routes` has the operator's code and the route number of each. Routes with
+  different numbers share a line, and each has a tag where it runs.
 - `views` are the drawings that a box or an area is in: `main`, `centre` and
   `hospital`.
 - `name` is the place or the route, for messages.
@@ -145,6 +150,18 @@ uv run cfm network
 uv run cfm counts
 uv run cfm draw
 ```
+
+### Change the labels
+
+Sizes in `config/labels.toml` are in mm on the sheet, and `place`, `reach` and
+`side` of `[stops]` are in metres on the ground.
+
+- `rounded` lists the routes whose tags have round ends, by operator's code and
+  number. It tells two routes with the same number apart.
+- `[[district]]` adds the name of a part of the city. `name` is what it says,
+  and `point` is the middle of it, as an easting and a northing.
+
+Then run `uv run cfm draw`.
 
 ## Sources
 
@@ -327,6 +344,21 @@ near busy junctions the lines are a few mm from the street, and up to about
 Every line in a drawing has its class as its `class`, and its routes as its
 `data-routes`.
 
+Over the lines are:
+
+- stops: a white dot on each line that stops there. Stops of one name that are
+  near each other are one. Coaches have none.
+- tags: the number of each route, in the colour of its line. A tag is filled
+  for `frequent`, `regular` and `hourly`, and white for `few` and `rare`. The
+  letter `e` says that the last bus on weekdays starts before 21:00, and `s`
+  that none runs on Sunday. A route that does not run every weekday has no
+  letters.
+- names: the stations, the Park & Rides, the villages and the districts, and
+  every street with buses that has room for its name.
+
+The places of the tags and the names are worked out on each run, and none is
+over another. When there is no room for a tag or a name, it is left out.
+
 The command warns of these, each with the drawing and the name or the easting
 and northing:
 
@@ -337,6 +369,15 @@ and northing:
 - a line that hides a part of another for more than 3 mm, with the routes of
   both; lines that join, that cross at 20 degrees or more, or that are under a
   box do not count
+- a stop that is too far from the line of a route that calls there. The line may
+  need a correction in `layout.toml`.
+- a route with no tag. Make the tags smaller or closer in `labels.toml`.
+- tags with no room at the end of a line, at a box, at the frame or in the
+  middle of a line. Look whether the routes have a tag near there.
+- how many other tags have no room. Nothing needs doing.
+- a place with no room for its name, and the streets with none
+- a name with a letter whose width is a guess. Check that it fits.
+- a route of `rounded` that is not in the timetable. Correct or remove it.
 
 ## Proof sheet
 

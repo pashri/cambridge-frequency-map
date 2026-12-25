@@ -11,7 +11,7 @@
 <body>
   <header>
     <h1>Cambridge Bus Frequency Map</h1>
-    <p>How often buses run in the middle of a weekday, 10:00 to 15:00, in the week of <time datetime="2027-01-04">4 January 2027</time>. This is a draft: route numbers and stops are still to come.</p>
+    <p>How often buses run in the middle of a weekday, 10:00 to 15:00, in the week of <time datetime="2027-01-04">4 January 2027</time>.</p>
     <nav aria-label="Maps">
       <ul>
         <li><a href="#whole">Whole map</a></li>
@@ -30,6 +30,17 @@
         <li class="few">Under 1</li>
         <li class="rare">None at midday, or not every weekday</li>
         <li class="coach">Coaches</li>
+      </ul>
+    </section>
+    <section aria-labelledby="notes">
+      <h2 id="notes">Numbers and stops</h2>
+      <ul class="notes">
+        <li>A white dot on a line is a stop of that route.</li>
+        <li>A number with a small <b>e</b> has no evening buses: on weekdays the last one starts before 21:00.</li>
+        <li>A number with a small <b>s</b> does not run on Sundays.</li>
+        <li>A number with neither letter, on a dashed line, may not run every weekday.</li>
+        <li>A tag with round ends is a different route with the same number as another: 8 to Coton and Madingley, and 18 to Teversham and Fulbourn.</li>
+        <li>U1 shares a line with U2, and 13 shares one with 13A.</li>
       </ul>
     </section>
     <section id="whole" aria-labelledby="whole-title">

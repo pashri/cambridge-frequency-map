@@ -6,15 +6,19 @@ from collections.abc import Sequence
 from itertools import combinations, pairwise
 from pathlib import Path
 from typing import Final
+from xml.etree.ElementTree import Element, fromstring
 
 import geopandas as gpd
 import pandas as pd
 import pytest
 import shapely
+from shapely import LineString, Point, Polygon
 from shapely.geometry.base import BaseGeometry
+from shapely.ops import substring
 
 from cfm.cli import main
 from cfm.drawing import Tables, load_tables
+from cfm.lettering import SHOWN, SPARE
 from cfm.network import Network, StreetChain, chains_from, load_network
 from cfm.overrides import load_overrides
 from cfm.paths import Fitter, PathSource, Pattern, path_tables
@@ -22,6 +26,7 @@ from cfm.relations import run_edges
 from cfm.settings import Box, Settings
 from cfm.sheet import grown
 from cfm.streets import load_graph
+from cfm.typeface import text_width
 
 ROOT: Final[Path] = Path(__file__).parents[1]
 SOURCE_FILES: Final[tuple[str, ...]] = (
@@ -30,6 +35,17 @@ SOURCE_FILES: Final[tuple[str, ...]] = (
     'naptan/2026-12-23.csv',
 )
 MOST_TIGHT: Final[dict[str, int]] = {'main': 9, 'centre': 2, 'hospital': 2}
+LEAST_NAMED: Final[dict[str, tuple[int, int]]] = {  # lines of
+    # the names of places, and names of streets
+    'map': (48, 99), 'centre': (1, 15), 'hospital': (2, 15),
+}
+MOST_COVERED: Final[dict[str, float]] = {  # share of the lines under tags
+    'map': 0.1, 'centre': 0.22, 'hospital': 0.12,
+}
+MOST_HIDDEN: Final[dict[str, int]] = {  # stops with every dot under a tag
+    'map': 1, 'centre': 0, 'hospital': 0,
+}
+SVG: Final[str] = '{http://www.w3.org/2000/svg}'
 NEAR: Final[float] = 0.6  # mm between lines that count as one
 WIDEST: Final[float] = 20  # mm; pieces further apart are other branches
 LEAST_AGREEMENT: Final[float] = 0.95  # share of a path
@@ -420,6 +436,190 @@ def points_of(*, data: str) -> list[tuple[float, float]]:
     return list(zip(numbers[::2], numbers[1::2], strict=True))
 
 
+def layer(*, root: Element, name: str) -> Element:
+    """Find a layer of a drawing.
+
+    Parameters
+    ----------
+    root : Element
+        The drawing.
+    name : str
+        The id of the layer.
+
+    Returns
+    -------
+    Element
+        The layer.
+    """
+    return next(
+        group for group in root.iter(f'{SVG}g') if group.get('id') == name
+    )
+
+
+def rectangle(*, shape: Element) -> Polygon:
+    """Read a rectangle of a drawing.
+
+    Parameters
+    ----------
+    shape : Element
+        The ``rect``.
+
+    Returns
+    -------
+    Polygon
+        The rectangle in mm, without its edge.
+    """
+    left, top, width, height = (
+        float(shape.attrib[key]) for key in ('x', 'y', 'width', 'height')
+    )
+    return shapely.box(left, top, left + width, top + height)
+
+
+def tags_of(*, root: Element) -> list[tuple[str, Polygon]]:
+    """Read the tags of a drawing.
+
+    Parameters
+    ----------
+    root : Element
+        The drawing.
+
+    Returns
+    -------
+    list[tuple[str, Polygon]]
+        The route and the outline of each, with its white edge.
+    """
+    return [
+        (tag.attrib['data-route'], rectangle(shape=shape))
+        for tag in layer(root=root, name='tags')
+        if (shape := tag.find(f'{SVG}rect')) is not None
+    ]
+
+
+def lines_of(*, root: Element) -> list[tuple[list[str], BaseGeometry]]:
+    """Read the lines of the buses in a drawing.
+
+    Parameters
+    ----------
+    root : Element
+        The drawing.
+
+    Returns
+    -------
+    list[tuple[list[str], BaseGeometry]]
+        The routes of each and the part in the frame, in mm.
+    """
+    frame = rectangle(shape=next(root.iter(f'{SVG}rect')))
+    return [
+        (
+            line.attrib['data-routes'].split(),
+            LineString(points_of(data=line.attrib['d'])).intersection(frame),
+        )
+        for line in layer(root=root, name='lines')
+        if line.get('data-routes') and line.get('class') != 'coach'
+    ]
+
+
+def names_of(*, root: Element) -> tuple[list[Polygon], list[BaseGeometry]]:
+    """Read the names of a drawing.
+
+    Parameters
+    ----------
+    root : Element
+        The drawing.
+
+    Returns
+    -------
+    tuple[list[Polygon], list[BaseGeometry]]
+        The room of each line of the places' names, and the line that each
+        street's name is written along, in mm.
+    """
+    places = layer(root=root, name='places')
+    size = float(places.attrib['font-size'])
+    rooms = []
+    for text in places.iter(f'{SVG}text'):
+        half = text_width(text=text.text or '', size=size) / 2
+        across, down = float(text.attrib['x']), float(text.attrib['y'])
+        rooms.append(shapely.box(
+            across - half, down - size * 0.7, across + half, down,
+        ))
+    paths = [
+        LineString(points_of(data=path.attrib['d']))
+        for path in root.iter(f'{SVG}path')
+        if path.get('id', '').startswith('street-')
+    ]
+    return rooms, [
+        substring(path, SPARE, path.length - SPARE) for path in paths
+    ]
+
+
+def check_lettering(*, name: str, text: str) -> None:
+    """Check the tags, the stops and the names of a drawing.
+
+    Parameters
+    ----------
+    name : str
+        The drawing.
+    text : str
+        The SVG.
+    """
+    root = fromstring(text)
+    tags = tags_of(root=root)
+    routes = {route for route, _ in tags}
+    lines = lines_of(root=root)
+    shown = {
+        route
+        for on_line, line in lines
+        if line.length > SHOWN
+        for route in on_line
+    }
+    assert shown | {'WHIP:U2', 'SCCM:13'} <= routes
+    boxes = [
+        shapely.Polygon(points_of(data=path.attrib['d']))
+        for path in layer(root=root, name='boxes').iter(f'{SVG}path')
+    ]
+    rooms, streets = names_of(root=root)
+    solid = [tag.buffer(-0.16) for _, tag in tags]
+    assert not touching(shapes=[*solid, *boxes, *rooms])
+    assert not touching(shapes=[*rooms, *streets])
+    covered = shapely.union_all(solid)
+    assert not any(street.intersects(covered) for street in streets)
+    assert len(rooms) >= LEAST_NAMED[name][0]
+    assert len(streets) >= LEAST_NAMED[name][1]
+    under = sum(line.intersection(covered).length for _, line in lines)
+    share = under / sum(line.length for _, line in lines)
+    hidden = [
+        stop.get('data-stop')
+        for stop in layer(root=root, name='stops')
+        if all(
+            covered.contains(Point(
+                float(dot.attrib['cx']), float(dot.attrib['cy']),
+            ))
+            for dot in stop
+        )
+    ]
+    print(f'{name}: {share:.1%} of the lines under tags, hidden: {hidden}')
+    assert share <= MOST_COVERED[name]
+    assert len(hidden) <= MOST_HIDDEN[name]
+
+
+def touching(*, shapes: Sequence[BaseGeometry]) -> list[tuple[int, int]]:
+    """Find the shapes that touch.
+
+    Parameters
+    ----------
+    shapes : Sequence[BaseGeometry]
+        The shapes.
+
+    Returns
+    -------
+    list[tuple[int, int]]
+        The numbers of each pair.
+    """
+    tree = shapely.STRtree(shapes)
+    pairs = tree.query(shapes, predicate='intersects').T.tolist()
+    return [(one, two) for one, two in pairs if one < two]
+
+
 @pytest.mark.data
 def test_acceptance_drawings(
     _built: Path, map_extent: Box, caplog: pytest.LogCaptureFixture,
@@ -451,6 +651,8 @@ def test_acceptance_drawings(
     assert {name: breaks(text=text) for name, text in texts.items()} == {
         'map': {}, 'centre': {}, 'hospital': {},
     }
+    for name, text in texts.items():
+        check_lettering(name=name, text=text)
     warnings = [record.getMessage() for record in caplog.records]
     for name, most in MOST_TIGHT.items():
         tight = [
