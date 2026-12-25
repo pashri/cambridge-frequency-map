@@ -19,6 +19,7 @@ from cfm.counts_stage import run_counts
 from cfm.drawing import TableError, load_drawable, write_svg
 from cfm.gtfs import feed_version
 from cfm.label_settings import load_labels
+from cfm.lettering import letter_view
 from cfm.linework import draw_map
 from cfm.network import chains_from, load_network
 from cfm.network_stage import run_network
@@ -641,6 +642,7 @@ def _draw(*, data: Path, config: Path) -> None:
     """
     settings = load_settings(path=config / 'map.toml')
     corrections = load_corrections(path=config / 'layout.toml')
+    labels = load_labels(path=config / 'labels.toml')
     tables = load_drawable(folder=data / 'build')
     layout = _layout_tables(
         build=data / 'build',
@@ -654,7 +656,14 @@ def _draw(*, data: Path, config: Path) -> None:
             corrections=corrections,
             settings=settings,
         )
-        for problem in problems:
+        lettering, unplaced = letter_view(
+            view=view,
+            cloth=cloth,
+            layout=layout,
+            tables=tables,
+            labels=labels,
+        )
+        for problem in problems + unplaced:
             logger.warning('%s', problem)
         path = data / 'out' / DRAWINGS[view.name]
         root = draw_map(
@@ -662,6 +671,7 @@ def _draw(*, data: Path, config: Path) -> None:
             tables=tables,
             cloth=cloth,
             settings=settings.lines,
+            lettering=lettering,
         )
         write_svg(root=root, path=path)
         logger.info('draw: wrote %s', path)

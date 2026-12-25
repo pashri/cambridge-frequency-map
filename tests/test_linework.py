@@ -1,6 +1,7 @@
 """Tests for drawing the lines and the network."""
 import re
 from collections.abc import Callable
+from pathlib import Path
 from typing import Final
 from xml.etree.ElementTree import Element
 
@@ -12,6 +13,8 @@ from shapely import LineString, Point, box
 from cfm.corrections import Area, BusBox, Corrections, Join, Loop
 from cfm.drawing import CREDIT, Tables
 from cfm.frequency import Frequency
+from cfm.label_settings import load_labels
+from cfm.lettering import Lettering
 from cfm.linework import draw_boxes, draw_map, draw_network, draw_ribbons
 from cfm.network import Network
 from cfm.osm import GRID
@@ -50,6 +53,9 @@ CORRECTIONS: Final[Corrections] = Corrections(
     ),
     shared=(),
 )
+LETTERING: Final[Lettering] = Lettering(marks=(), labels=load_labels(
+    path=Path(__file__).parents[1] / 'config' / 'labels.toml',
+))
 
 
 @pytest.fixture
@@ -433,6 +439,7 @@ def test_draw_map_credit_is_on_the_page(
         tables=tables,
         cloth=cloth,
         settings=map_settings.lines,
+        lettering=LETTERING,
     )
     credit, = root.findall('text')
     assert credit.text == CREDIT
@@ -446,10 +453,14 @@ def test_draw_map_layer_order(
 ) -> None:
     """Lines, boxes and names are over the base, and cut at the frame."""
     root = draw_map(
-        sheet=sheet, tables=tables, cloth=cloth, settings=map_settings.lines,
+        sheet=sheet,
+        tables=tables,
+        cloth=cloth,
+        settings=map_settings.lines,
+        lettering=LETTERING,
     )
     content = root.find("g[@clip-path='url(#frame)']")
     assert content is not None
     names = [group.get('id') for group in content.findall('g')]
-    assert names[-4:] == ['rail', 'lines', 'boxes', 'places']
+    assert names[-5:] == ['rail', 'lines', 'stops', 'boxes', 'places']
     assert layer(root=root, name='places').get('stroke') == '#FFFFFF'

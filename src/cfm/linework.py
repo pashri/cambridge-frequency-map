@@ -11,6 +11,7 @@ from shapely import Point
 from cfm.corrections import Corrections
 from cfm.drawing import BASELINE, INK, WHITE, Tables, draw_page, draw_places
 from cfm.elements import add, path_data
+from cfm.lettering import Lettering, draw_stops
 from cfm.network import Network
 from cfm.ribbons import LEADING, TYPE, Cloth
 from cfm.runs import DASHED, Run, make_runs
@@ -30,7 +31,12 @@ CROSS: Final[str] = 'M-1.2 -1.2L1.2 1.2M-1.2 1.2L1.2 -1.2'  # mm
 
 
 def draw_map(
-    *, sheet: Sheet, tables: Tables, cloth: Cloth, settings: LineSettings,
+    *,
+    sheet: Sheet,
+    tables: Tables,
+    cloth: Cloth,
+    settings: LineSettings,
+    lettering: Lettering,
 ) -> Element:
     """Draw the lines over the base map.
 
@@ -44,6 +50,8 @@ def draw_map(
         The lines on that sheet.
     settings : LineSettings
         Colour of each class.
+    lettering : Lettering
+        What goes over the lines.
 
     Returns
     -------
@@ -52,6 +60,12 @@ def draw_map(
     """
     root, content = draw_page(sheet=sheet, base=tables.base)
     draw_ribbons(parent=content, cloth=cloth, settings=settings)
+    draw_stops(
+        parent=content,
+        marks=lettering.marks,
+        settings=lettering.labels.stops,
+        lines=settings,
+    )
     draw_boxes(parent=content, cloth=cloth)
     draw_places(
         parent=content, sheet=sheet, places=tables.places, over_lines=True,
