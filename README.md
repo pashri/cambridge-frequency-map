@@ -368,6 +368,16 @@ uv run python scripts/make_fixtures.py osm
 uv run python scripts/make_fixtures.py buses
 ```
 
+## Web page
+
+`site/` is the page at <https://pashri.github.io/cambridge-frequency-map/>. It
+is deployed when a push to `main` changes it. To put new drawings on it, copy
+them in, and correct the dates in `site/index.html`:
+
+```sh
+cp data/out/map.svg data/out/centre.svg data/out/hospital.svg site/
+```
+
 ## Credits and licences
 
 - Streets, base map and route checks: ©

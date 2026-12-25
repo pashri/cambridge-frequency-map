@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="description" content="A to-scale map of how often buses run on every street in Cambridge and the villages around it.">
+  <title>Cambridge Bus Frequency Map</title>
+  <link rel="stylesheet" href="map.css">
+</head>
+<body>
+  <header>
+    <h1>Cambridge Bus Frequency Map</h1>
+    <p>How often buses run in the middle of a weekday, 10:00 to 15:00, in the week of <time datetime="2027-01-04">4 January 2027</time>. This is a draft: route numbers and stops are still to come.</p>
+    <nav aria-label="Maps">
+      <ul>
+        <li><a href="#whole">Whole map</a></li>
+        <li><a href="#centre">City centre</a></li>
+        <li><a href="#hospital">Station and hospital</a></li>
+      </ul>
+    </nav>
+  </header>
+  <main>
+    <section aria-labelledby="key">
+      <h2 id="key">Buses an hour on each route</h2>
+      <ul class="key">
+        <li class="frequent">4 or more</li>
+        <li class="regular">2 to 4</li>
+        <li class="hourly">1 to 2</li>
+        <li class="few">Under 1</li>
+        <li class="rare">None at midday, or not every weekday</li>
+        <li class="coach">Coaches</li>
+      </ul>
+    </section>
+    <section id="whole" aria-labelledby="whole-title">
+      <h2 id="whole-title">Whole map</h2>
+      <label><input type="checkbox"> Zoom in</label>
+      <div class="sheet main" role="region" aria-labelledby="whole-title" tabindex="0">
+        <img src="map.svg" width="594" height="841" alt="Map of Cambridge and the villages around it. Frequent buses run from the centre to Milton, Arbury, the Park &amp; Ride sites, Cherry Hinton and Addenbrooke's Hospital.">
+      </div>
+      <p><a href="map.svg">Open the whole map on its own</a></p>
+    </section>
+    <section id="centre" aria-labelledby="centre-title">
+      <h2 id="centre-title">City centre</h2>
+      <label><input type="checkbox"> Zoom in</label>
+      <div class="sheet" role="region" aria-labelledby="centre-title" tabindex="0">
+        <img src="centre.svg" width="140" height="166" loading="lazy" alt="Map of the city centre. Most routes meet at Drummer Street bus station.">
+      </div>
+      <p><a href="centre.svg">Open the city centre on its own</a></p>
+    </section>
+    <section id="hospital" aria-labelledby="hospital-title">
+      <h2 id="hospital-title">Station and hospital</h2>
+      <label><input type="checkbox"> Zoom in</label>
+      <div class="sheet" role="region" aria-labelledby="hospital-title" tabindex="0">
+        <img src="hospital.svg" width="180" height="306" loading="lazy" alt="Map from Cambridge station down Hills Road to Addenbrooke's Hospital, with a line for every route.">
+      </div>
+      <p><a href="hospital.svg">Open the station and hospital on its own</a></p>
+    </section>
+  </main>
+  <footer>
+    <p>Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, available under the <a href="https://opendatacommons.org/licenses/odbl/1-0/">Open Database Licence</a>, from an extract of <time datetime="2026-12-22">22 December 2026</time>.</p>
+    <p>Bus times from the <a href="https://www.bus-data.dft.gov.uk/">Bus Open Data Service</a>, file created <time datetime="2026-12-23">23 December 2026</time>; the Secretary of State cannot warrant their accuracy or quality. Contains public sector information licensed under the <a href="https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/">Open Government Licence v3.0</a>.</p>
+    <p>Inspired by Jarrett Walker's map of public transport in Cambridgeshire and Peterborough. <a href="https://github.com/pashri/cambridge-frequency-map">How this map is made</a>.</p>
+  </footer>
+</body>
+</html>

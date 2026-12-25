@@ -1,0 +1,148 @@
+:root {
+  color-scheme: light dark;
+  --page: #f6f5f1;
+  --ink: #1a1a1a;
+  --muted: #5c5c5c;
+  --rule: #d4d2cb;
+  --link: #40106e;
+  --swatch: transparent;
+  --font: system-ui, sans-serif;
+  --gap: 1rem;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #111214;
+    --ink: #ececec;
+    --muted: #a3a3a3;
+    --rule: #3a3b3f;
+    --link: #c9a8f2;
+    --swatch: #ffffff;
+  }
+}
+
+body {
+  display: grid;
+  grid-template-columns: minmax(0, 60rem);
+  justify-content: center;
+  gap: calc(2 * var(--gap));
+  margin: 0;
+  padding: var(--gap) 16px;
+  background: var(--page);
+  color: var(--ink);
+  font: 1rem/1.5 var(--font);
+}
+
+header,
+main,
+section,
+footer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--gap);
+}
+
+main {
+  gap: calc(2.5 * var(--gap));
+}
+
+h1,
+h2,
+p,
+ul {
+  margin: 0;
+}
+
+h1 {
+  font-size: 2rem;
+  line-height: 1.15;
+}
+
+h2 {
+  font-size: 1.25rem;
+}
+
+p {
+  max-width: 65ch;
+}
+
+a {
+  color: var(--link);
+}
+
+:focus-visible {
+  outline: 3px solid var(--link);
+  outline-offset: 2px;
+}
+
+ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+  padding: 0;
+  list-style: none;
+}
+
+.key li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.key li::before {
+  content: "";
+  width: 2.5rem;
+  border-top: var(--line);
+  outline: 3px solid var(--swatch);
+  background: var(--swatch);
+}
+
+.frequent { --line: 9px solid #40106e; }
+.regular { --line: 6px solid #c2316b; }
+.hourly { --line: 4px solid #f08a24; }
+.few { --line: 3px solid #4fa3a0; }
+.rare { --line: 3px dashed #9c9c94; }
+.coach { --line: 2px solid #5b5b5b; }
+
+label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  justify-self: start;
+  min-height: 2.75rem;
+}
+
+input {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.sheet {
+  max-height: 90vh;
+  overflow: auto;
+  border: 1px solid var(--rule);
+  background: #ffffff;
+}
+
+.sheet img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.main img {
+  aspect-ratio: 594 / 626;
+  object-fit: cover;
+  object-position: top;
+}
+
+label:has(:checked) + .sheet img {
+  width: 300%;
+}
+
+footer {
+  border-top: 1px solid var(--rule);
+  padding-top: var(--gap);
+  color: var(--muted);
+  font-size: 0.875rem;
+}
