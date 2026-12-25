@@ -30,6 +30,26 @@ CONFIG_FILES: Final[tuple[str, ...]] = (
 )
 
 
+def other_warnings(*, caplog: pytest.LogCaptureFixture) -> list[str]:
+    """List the warnings that are not about names without room.
+
+    Parameters
+    ----------
+    caplog : pytest.LogCaptureFixture
+        What was logged.
+
+    Returns
+    -------
+    list[str]
+        The other warnings.
+    """
+    return [
+        warning
+        for warning in warnings_in(caplog=caplog)
+        if 'no room to name' not in warning
+    ]
+
+
 @responses.activate
 def test_main_fetch_stores_today(
     tmp_path: Path, make_feed: Callable[..., Path],
@@ -434,7 +454,7 @@ def test_draw_logs_problems(
         assert main([*fitted_store, command]) == 0
     caplog.clear()
     assert main([*fitted_store, 'draw']) == 0
-    assert warnings_in(caplog=caplog)[:2] == [
+    assert other_warnings(caplog=caplog)[:2] == [
         'centre: box "Far": no junction within 60 m of 1, 2',
         'centre: box "Far": not made, its points are at fewer than two '
         'junctions',
@@ -626,7 +646,7 @@ def test_build_refresh_failed_download(
         responses.get(source.url, status=HTTPStatus.BAD_GATEWAY)
     arguments = [*small_store, '--config', str(config)]
     assert main([*arguments, 'build', '--refresh']) == 0
-    warnings = warnings_in(caplog=caplog)
+    warnings = other_warnings(caplog=caplog)
     assert len(warnings) == len(SourceName)
     assert all('kept 2026-12-23' in warning for warning in warnings)
     assert (tmp_path / 'out' / 'map.svg').is_file()
@@ -869,6 +889,6 @@ def test_build_names_unusable_override(
         encoding='utf-8',
     )
     assert main([*small_store, '--config', str(config), 'build']) == 0
-    assert warnings_in(caplog=caplog) == [
+    assert other_warnings(caplog=caplog) == [
         f'override A2BR:{route} from {start} to {end}: {problem}',
     ]

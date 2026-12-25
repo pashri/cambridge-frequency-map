@@ -335,56 +335,6 @@ def test_draw_places(sheet: Sheet, tables: Tables) -> None:
     assert group.get('stroke') is None
 
 
-def test_draw_places_over_lines(sheet: Sheet, tables: Tables) -> None:
-    """Names over lines have white round them, drawn under the letters."""
-    parent = Element('g')
-    draw_places(
-        parent=parent, sheet=sheet, places=tables.places, over_lines=True,
-    )
-    group = found(root=parent, path='g[@id="places"]')
-    assert (group.get('stroke'), group.get('paint-order')) == (
-        '#FFFFFF', 'stroke',
-    )
-    assert group.get('stroke-width') == '0.8'
-    city = found(root=group, path='text')
-    assert (city.get('x'), city.get('text-anchor')) == ('241.92', 'middle')
-
-
-@pytest.mark.parametrize(
-    ('kind', 'east', 'north', 'wanted'),
-    [
-        ('village', 552990, 258000, ('566.6', '315.84', 'end')),
-        ('village', 539510, 258000, ('27.4', '315.84', None)),
-        ('station', 552990, 258000, ('565.4', '315.84', 'end')),
-        ('station', 539510, 258000, ('28.6', '315.84', None)),
-        ('village', 545000, 265190, ('247', '29.4', 'middle')),
-        ('village', 545000, 250910, ('247', '598.16', 'middle')),
-    ],
-)
-def test_draw_places_keeps_names_in_the_frame(
-    *,
-    sheet: Sheet,
-    kind: str,
-    east: float,
-    north: float,
-    wanted: tuple[str, str, str | None],
-) -> None:
-    """A name that the frame would cut moves in, clear of its own dot."""
-    parent = Element('g')
-    draw_places(
-        parent=parent,
-        sheet=sheet,
-        places=gpd.GeoDataFrame(
-            {'kind': [kind], 'name': ['Worsted Lodge']},
-            geometry=[Point(east, north)],
-            crs=GRID,
-        ),
-        over_lines=True,
-    )
-    name = found(root=parent, path='g/text')
-    assert (name.get('x'), name.get('y'), name.get('text-anchor')) == wanted
-
-
 def test_step_spans_shared_edge_is_there_once() -> None:
     """The edge that two legs share is with the first of them."""
     out = [('1', True), ('2', True)]

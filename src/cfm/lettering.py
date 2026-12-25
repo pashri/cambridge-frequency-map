@@ -2,18 +2,19 @@
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import Final
+from typing import Any, Final
 from xml.etree.ElementTree import Element
 
 import numpy as np
 import shapely
-from shapely import Polygon
+from shapely import LineString, Point, Polygon
 
 from cfm.cover import Cover
-from cfm.drawing import BASELINE, INK, WHITE, Tables
-from cfm.elements import add
+from cfm.drawing import BASELINE, DOT, INK, WHITE, Tables
+from cfm.elements import add, path_data
 from cfm.frequency import Frequency
 from cfm.label_settings import LabelSettings, StopMarkSettings, TagSettings
+from cfm.names import LINE, SUBURB, PlaceName, place_items, station_points
 from cfm.pieces import find_pieces, in_order, shown_routes
 from cfm.placing import Item, Placed, place
 from cfm.plan import LayoutTables, View
@@ -22,8 +23,9 @@ from cfm.settings import LineSettings, Settings
 from cfm.sheet import Sheet
 from cfm.signs import LETTER_GAP, ROUND_ENDS, Sign
 from cfm.stop_marks import StopMark, place_stops
+from cfm.street_names import StreetName, street_items
 from cfm.tags import Tag, tag_items
-from cfm.typeface import text_width
+from cfm.typeface import text_width, unknown_letters
 
 SOLID: Final[Mapping[Frequency, str]] = {  # colour of the text on a tag that
     # is filled with the colour of its class
@@ -34,6 +36,17 @@ SOLID: Final[Mapping[Frequency, str]] = {  # colour of the text on a tag that
 SOLID_EDGE: Final[float] = 0.19  # mm of white round a filled tag
 LINE_EDGE: Final[float] = 0.27  # mm of colour round a white tag
 HALO: Final[float] = 0.15  # mm of white round the colour
+NAME_HALO: Final[Mapping[str, object]] = {  # white round a name
+    'stroke': WHITE,
+    'stroke_width': 0.7,  # mm, both sides together
+    'stroke_linejoin': 'round',
+    'paint_order': 'stroke',
+}
+STREET_INK: Final[str] = '#3A3A3A'
+DISTRICT_INK: Final[str] = '#5A5A55'
+SPARE: Final[float] = 6  # mm of line past each end of a street's name
+SPOT_EDGE: Final[float] = 0.4  # mm of white round the dot of a station
+SPOT_ROOM: Final[float] = 0.7  # mm from its middle that is kept clear
 SHOWN: Final[float] = 1  # mm of line in the frame for a route to need a tag
 
 
@@ -49,6 +62,12 @@ class Lettering:
         What the tag of each route says.
     tags : tuple[Placed[Tag], ...]
         The groups of tags.
+    places : tuple[Placed[PlaceName], ...]
+        The names of the places.
+    streets : tuple[Placed[StreetName], ...]
+        The names of the streets.
+    spots : tuple[Point, ...]
+        The dots of the stations and the Park & Rides, in mm.
     labels : LabelSettings
         Sizes of everything.
     """
@@ -56,6 +75,9 @@ class Lettering:
     marks: tuple[StopMark, ...]
     signs: Mapping[str, Sign]
     tags: tuple[Placed[Tag], ...]
+    places: tuple[Placed[PlaceName], ...]
+    streets: tuple[Placed[StreetName], ...]
+    spots: tuple[Point, ...]
     labels: LabelSettings
 
 
@@ -112,8 +134,61 @@ def letter_view(
         routes=inputs.layout.routes,
         settings=labels.stops,
     )
+    spots = station_points(sheet=view.sheet, places=inputs.tables.places)
     placed, left = place(
-        items=tag_items(
+        items=_items(view=view, cloth=cloth, marks=marks, inputs=inputs),
+        reserved=np.array([
+            spot.buffer(SPOT_ROOM).bounds for spot in spots
+        ]).reshape((-1, 4)),
+    )
+    tags = _of_kind(kind=Tag, placed=placed)
+    problems += tag_problems(
+        sheet=view.sheet,
+        cloth=cloth,
+        placed=tags,
+        left=[item for item in left if isinstance(item.thing, Tag)],
+    )
+    problems += name_problems(placed=placed, left=left)
+    return Lettering(
+        marks=tuple(marks),
+        signs=inputs.signs,
+        tags=tags,
+        places=_of_kind(kind=PlaceName, placed=placed),
+        streets=_of_kind(kind=StreetName, placed=placed),
+        spots=tuple(spots),
+        labels=labels,
+    ), [f'{view.name}: {problem}' for problem in problems]
+
+
+def _items(
+    *,
+    view: View,
+    cloth: Cloth,
+    marks: Sequence[StopMark],
+    inputs: LabelInputs,
+) -> list[Item[Any]]:
+    """List everything that needs a place.
+
+    Parameters
+    ----------
+    view : View
+        The drawing.
+    cloth : Cloth
+        Its lines.
+    marks : Sequence[StopMark]
+        Its stops.
+    inputs : LabelInputs
+        What to make it from.
+
+    Returns
+    -------
+    list[Item[Any]]
+        The tags, the names of the places and those of the streets.
+    """
+    labels = inputs.labels
+    cover = Cover(sheet=view.sheet, cloth=cloth, marks=marks)
+    return [
+        *tag_items(
             view=view,
             cloth=cloth,
             pieces=find_pieces(
@@ -123,20 +198,45 @@ def letter_view(
                 settings=labels.tags,
             ),
             signs=inputs.signs,
-            cover=Cover(sheet=view.sheet, cloth=cloth, marks=marks),
+            cover=cover,
             settings=labels.tags,
         ),
-        reserved=np.zeros((0, 4)),
-    )
-    problems += tag_problems(
-        sheet=view.sheet, cloth=cloth, placed=placed, left=left,
-    )
-    return Lettering(
-        marks=tuple(marks),
-        signs=inputs.signs,
-        tags=tuple(placed),
-        labels=labels,
-    ), [f'{view.name}: {problem}' for problem in problems]
+        *place_items(
+            sheet=view.sheet,
+            cloth=cloth,
+            places=inputs.tables.places,
+            cover=cover,
+            labels=labels,
+        ),
+        *street_items(
+            view=view,
+            cloth=cloth,
+            layout=inputs.layout,
+            tables=inputs.tables,
+            cover=cover,
+            settings=labels.names,
+        ),
+    ]
+
+
+def _of_kind[T](
+    *, kind: type[T], placed: Sequence[Placed[Any]],
+) -> tuple[Placed[T], ...]:
+    """Pick out the things of one kind.
+
+    Parameters
+    ----------
+    kind : type[T]
+        The kind.
+    placed : Sequence[Placed[Any]]
+        Everything with a place.
+
+    Returns
+    -------
+    tuple[Placed[T], ...]
+        Those of the kind.
+    """
+    return tuple(put for put in placed if isinstance(put.item.thing, kind))
 
 
 def _centre(*, view: View, settings: Settings) -> Polygon | None:
@@ -214,6 +314,47 @@ def tag_problems(
     ]
 
 
+def name_problems(
+    *, placed: Sequence[Placed[Any]], left: Sequence[Item[Any]],
+) -> list[str]:
+    """Find the names without a place, and those that may not fit.
+
+    Parameters
+    ----------
+    placed : Sequence[Placed[Any]]
+        Everything with a place.
+    left : Sequence[Item[Any]]
+        Everything without.
+
+    Returns
+    -------
+    list[str]
+        One problem for each place, one for all the streets, and one for
+        each name with a letter whose width is a guess. Empty when fine.
+    """
+    names = [
+        put.item.thing.name
+        for put in placed
+        if isinstance(put.item.thing, (PlaceName, StreetName))
+    ]
+    streets = sorted({
+        item.thing.name for item in left if isinstance(item.thing, StreetName)
+    } - set(names))
+    return [
+        *(
+            f'no room for {item.name}'
+            for item in left
+            if isinstance(item.thing, PlaceName)
+        ),
+        *([f'no room to name {", ".join(streets)}'] if streets else []),
+        *(
+            f'the width of {letters} in "{name}" is a guess'
+            for name in sorted(set(names))
+            if (letters := unknown_letters(text=name))
+        ),
+    ]
+
+
 def draw_stops(
     *,
     parent: Element,
@@ -249,6 +390,103 @@ def draw_stops(
                 stroke=lines.colours[dot.kind] if thin else None,
                 stroke_width=settings.ring if thin else None,
             )
+
+
+def draw_names(
+    *, parent: Element, defs: Element, lettering: Lettering,
+) -> None:
+    """Draw the names of the streets and the places.
+
+    Parameters
+    ----------
+    parent : Element
+        The element to draw into.
+    defs : Element
+        Where the lines that the streets' names are written along go.
+    lettering : Lettering
+        The names.
+    """
+    sizes = lettering.labels.names
+    group = add(
+        parent, 'g', id='street-names', font_size=sizes.street,
+        font_style='italic', fill=STREET_INK,
+    )
+    for number, street in enumerate(lettering.streets):
+        add(
+            defs, 'path', id=f'street-{number}', d=path_data(
+                geometry=_longer(line=street.item.thing.paths[street.choice]),
+            ),
+        )
+    for style in (NAME_HALO, {}):
+        layer = add(group, 'g', **style)
+        for number, street in enumerate(lettering.streets):
+            text = add(layer, 'text')
+            add(
+                text, 'textPath', street.item.thing.name,
+                href=f'#street-{number}', startOffset='50%',
+                text_anchor='middle',
+            )
+    group = add(
+        parent, 'g', id='places', font_size=sizes.place, fill=INK,
+        text_anchor='middle', **NAME_HALO,
+    )
+    for spot in lettering.spots:
+        add(
+            group, 'circle', cx=spot.x, cy=spot.y, r=DOT / 2,
+            stroke_width=SPOT_EDGE,
+        )
+    for name in lettering.places:
+        _draw_place(parent=group, placed=name, size=sizes.place)
+
+
+def _longer(*, line: LineString) -> LineString:
+    """Make the line that a name is written along longer.
+
+    Parameters
+    ----------
+    line : LineString
+        A point under each letter, in mm.
+
+    Returns
+    -------
+    LineString
+        The line, with room for a font that is wider.
+    """
+    points = shapely.get_coordinates(line)
+    inner = min(2, len(points) - 1)
+    first, last = points[0] - points[inner], points[-1] - points[-1 - inner]
+    return LineString([
+        points[0] + first / np.hypot(*first) * SPARE,
+        *points,
+        points[-1] + last / np.hypot(*last) * SPARE,
+    ])
+
+
+def _draw_place(
+    *, parent: Element, placed: Placed[PlaceName], size: float,
+) -> None:
+    """Write the name of a place.
+
+    Parameters
+    ----------
+    parent : Element
+        The element to draw into.
+    placed : Placed[PlaceName]
+        The name.
+    size : float
+        Size of the type in mm.
+    """
+    place_name = placed.item.thing
+    left, top, right, bottom = placed.rects()[0].tolist()
+    lines = place_name.lines[placed.choice]
+    for number, text in enumerate(lines):
+        down = (top + bottom) / 2 + size * (
+            LINE * (number - (len(lines) - 1) / 2) + BASELINE
+        )
+        add(
+            parent, 'text', text, x=(left + right) / 2, y=down,
+            fill=DISTRICT_INK if place_name.kind == SUBURB else None,
+        )
 
 
 def draw_tags(

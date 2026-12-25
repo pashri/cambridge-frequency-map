@@ -9,11 +9,9 @@ from xml.etree.ElementTree import Element, ElementTree
 import geopandas as gpd
 import pandas as pd
 import shapely
-from shapely import Point
 
 from cfm.basemap import Layer
 from cfm.elements import add, path_data
-from cfm.settings import Box
 from cfm.sheet import Sheet
 
 GROUND: Final[str] = '#EEEDE6'
@@ -38,8 +36,6 @@ INK: Final[str] = '#2B2B2B'
 WHITE: Final[str] = '#FFFFFF'
 FONT: Final[str] = 'Helvetica, Arial, sans-serif'
 NAME_SIZE: Final[float] = 2.4  # mm
-LETTER: Final[float] = 0.55  # width of a letter over the size of the type
-HALO: Final[float] = 0.4  # mm of white round a name that is over lines
 BASELINE: Final[float] = 0.35  # of the size, from middle to baseline
 DOT_KINDS: Final[frozenset[str]] = frozenset({'station', 'park_and_ride'})
 DOT: Final[float] = 1.2  # mm across
@@ -314,11 +310,7 @@ def draw_page(
 
 
 def draw_places(
-    *,
-    parent: Element,
-    sheet: Sheet,
-    places: gpd.GeoDataFrame,
-    over_lines: bool = False,
+    *, parent: Element, sheet: Sheet, places: gpd.GeoDataFrame,
 ) -> None:
     """Name the places, with a dot at stations and Park & Ride sites.
 
@@ -330,19 +322,8 @@ def draw_places(
         The sheet.
     places : gpd.GeoDataFrame
         ``kind``, ``name`` and a point. Those off the sheet are left out.
-    over_lines : bool
-        Whether to put white round the names, and move those that the frame
-        would cut.
     """
-    white = {
-        'stroke': WHITE,
-        'stroke_width': 2 * HALO,
-        'stroke_linejoin': 'round',
-        'paint_order': 'stroke',
-    } if over_lines else {}
-    group = add(
-        parent, 'g', id='places', fill=INK, font_size=NAME_SIZE, **white,
-    )
+    group = add(parent, 'g', id='places', fill=INK, font_size=NAME_SIZE)
     shown = places[places.within(shapely.box(*sheet.extent))]
     for kind, name, point in zip(
         shown['kind'], shown['name'], shown.geometry, strict=True,
@@ -351,51 +332,14 @@ def draw_places(
         dotted = kind in DOT_KINDS
         if dotted:
             add(group, 'circle', cx=spot.x, cy=spot.y, r=DOT / 2)
-        x, y = spot.x + (DOT if dotted else 0), spot.y + BASELINE * NAME_SIZE
-        anchor = 'start' if dotted else 'middle'
-        if over_lines:
-            x, anchor = _kept_across(
-                spot=spot, name=name, dotted=dotted, frame=sheet.frame,
-            )
-            y = min(
-                max(y, sheet.frame[1] + NAME_SIZE),
-                sheet.frame[3] - BASELINE * NAME_SIZE,
-            )
         add(
-            group, 'text', name, x=x, y=y,
-            text_anchor=None if anchor == 'start' else anchor,
+            group,
+            'text',
+            name,
+            x=spot.x + (DOT if dotted else 0),
+            y=spot.y + BASELINE * NAME_SIZE,
+            text_anchor=None if dotted else 'middle',
         )
-
-
-def _kept_across(
-    *, spot: Point, name: str, dotted: bool, frame: Box,
-) -> tuple[float, str]:
-    """Choose where a name goes so that the sides of the frame miss it.
-
-    Parameters
-    ----------
-    spot : Point
-        The place on paper.
-    name : str
-        The name.
-    dotted : bool
-        Whether the place has a dot, which the name goes beside.
-    frame : Box
-        Left, top, right and bottom of the frame in mm.
-
-    Returns
-    -------
-    tuple[float, str]
-        How far across it goes in mm, and which part of it goes there:
-        ``start``, ``middle`` or ``end``.
-    """
-    width = len(name) * NAME_SIZE * LETTER
-    left = spot.x + (DOT if dotted else -width / 2)
-    if left + width > frame[2] - HALO:
-        return (spot.x - DOT if dotted else frame[2] - HALO), 'end'
-    if left < frame[0] + HALO:
-        return frame[0] + HALO, 'start'
-    return (left, 'start') if dotted else (spot.x, 'middle')
 
 
 def write_svg(*, root: Element, path: Path) -> None:

@@ -54,7 +54,8 @@ CORRECTIONS: Final[Corrections] = Corrections(
     shared=(),
 )
 LETTERING: Final[Lettering] = Lettering(
-    marks=(), signs={}, tags=(), labels=load_labels(
+    marks=(), signs={}, tags=(), places=(), streets=(), spots=(),
+    labels=load_labels(
         path=Path(__file__).parents[1] / 'config' / 'labels.toml',
     ),
 )
@@ -464,7 +465,8 @@ def test_draw_map_layer_order(
     content = root.find("g[@clip-path='url(#frame)']")
     assert content is not None
     names = [group.get('id') for group in content.findall('g')]
-    assert names[-6:] == [
-        'rail', 'lines', 'stops', 'boxes', 'places', 'tags',
+    assert names[-7:] == [
+        'rail', 'lines', 'stops', 'boxes', 'street-names', 'places',
+        'tags',
     ]
     assert layer(root=root, name='places').get('stroke') == '#FFFFFF'

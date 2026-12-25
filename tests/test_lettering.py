@@ -5,11 +5,19 @@ from xml.etree.ElementTree import Element
 
 import numpy as np
 import pytest
-from shapely import LineString
+from shapely import LineString, Point
 
 from cfm.frequency import Frequency
 from cfm.label_settings import LabelSettings, load_labels
-from cfm.lettering import draw_stops, draw_tags, tag_problems
+from cfm.lettering import (
+    Lettering,
+    draw_names,
+    draw_stops,
+    draw_tags,
+    name_problems,
+    tag_problems,
+)
+from cfm.names import PlaceName
 from cfm.pieces import Reason
 from cfm.placing import Item, Placed
 from cfm.ribbons import Cloth, Ribbon
@@ -17,6 +25,7 @@ from cfm.settings import Settings
 from cfm.sheet import Sheet
 from cfm.signs import Sign
 from cfm.stop_marks import Dot, StopMark
+from cfm.street_names import StreetName
 from cfm.tags import Tag
 
 LABELS: Final[Path] = Path(__file__).parents[1] / 'config' / 'labels.toml'
@@ -149,3 +158,84 @@ def test_tag_problems() -> None:
     assert "the tags ('A:7',)" in problems[1]
     assert problems[2] == 'no room for some tags: 2 part, 1 short'
     assert len(problems) == 3
+
+
+def name_of(thing: PlaceName | StreetName) -> Item[PlaceName | StreetName]:
+    """Make a name with one position.
+
+    Parameters
+    ----------
+    thing : PlaceName | StreetName
+        The name.
+
+    Returns
+    -------
+    Item[PlaceName | StreetName]
+        The name, 20 mm wide and 10 mm down.
+    """
+    return Item(
+        thing=thing, name=f'the name of {thing.name}', twins=thing.name,
+        apart=(1, 1), rank=1, must=False, limit=1, costs=np.zeros(1),
+        rects=np.array([[[10, 8, 30, 12]]], dtype=float),
+    )
+
+
+def test_draw_names(labels: LabelSettings) -> None:
+    """Streets are written along a line, and places on straight ones."""
+    root = Element('svg')
+    defs = Element('defs')
+    place = PlaceName(
+        'Milton Park & Ride', 'park_and_ride',
+        (('Milton', 'Park & Ride'),), Point(5, 10),
+    )
+    street = StreetName(
+        'Mill Road', (LineString([(10, 30), (15, 30), (20, 30)]),),
+    )
+    draw_names(parent=root, defs=defs, lettering=Lettering(
+        marks=(), signs={}, tags=(), labels=labels, spots=(Point(5, 10),),
+        places=(
+            Placed(name_of(place), 0),  # type: ignore[arg-type]
+            Placed(name_of(PlaceName(  # type: ignore[arg-type]
+                'Abbey', 'suburb', (('Abbey',),), None,
+            )), 0),
+        ),
+        streets=(Placed(name_of(street), 0),),  # type: ignore[arg-type]
+    ))
+    (path,) = defs
+    assert (path.get('id'), path.get('d')) == (
+        'street-0', 'M4 30L10 30 15 30 20 30 26 30',
+    )
+    halo, ink = root.findall("g[@id='street-names']/g")
+    assert (halo.get('stroke'), ink.get('stroke')) == ('#FFFFFF', None)
+    for layer in (halo, ink):
+        written = layer.find('text/textPath')
+        assert written is not None
+        assert (written.text, written.get('href')) == (
+            'Mill Road', '#street-0',
+        )
+    group = root.find("g[@id='places']")
+    assert group is not None and len(group.findall('circle')) == 1
+    one, two, district = group.findall('text')
+    assert (one.text, two.text, one.get('x')) == ('Milton', 'Park & Ride', '20')
+    assert float(two.get('y') or 0) - float(one.get('y') or 0) == (
+        pytest.approx(2.4 * 1.12, abs=0.02)
+    )
+    assert (one.get('fill'), district.get('fill')) == (None, '#5A5A55')
+
+
+def test_name_problems() -> None:
+    """Names with no place are listed, and letters of unknown width."""
+    def street(name: str) -> Item[PlaceName | StreetName]:
+        return name_of(StreetName(name, ()))
+
+    assert name_problems(
+        placed=[Placed(street('Mill Road'), 0), Placed(street('Rhŷl'), 0)],
+        left=[
+            street('Mill Road'), street('Short Street'), street('Bene\'t'),
+            name_of(PlaceName('Coton', 'village', (), None)),
+        ],
+    ) == [
+        'no room for the name of Coton',
+        'no room to name Bene\'t, Short Street',
+        'the width of ŷ in "Rhŷl" is a guess',
+    ]
