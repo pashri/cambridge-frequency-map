@@ -11,7 +11,7 @@ from shapely import Point
 from cfm.corrections import Corrections
 from cfm.drawing import BASELINE, INK, WHITE, Tables, draw_page, draw_places
 from cfm.elements import add, path_data
-from cfm.lettering import Lettering, draw_stops
+from cfm.lettering import Lettering, draw_stops, draw_tags
 from cfm.network import Network
 from cfm.ribbons import LEADING, TYPE, Cloth
 from cfm.runs import DASHED, Run, make_runs
@@ -69,6 +69,13 @@ def draw_map(
     draw_boxes(parent=content, cloth=cloth)
     draw_places(
         parent=content, sheet=sheet, places=tables.places, over_lines=True,
+    )
+    draw_tags(
+        parent=content,
+        placed=lettering.tags,
+        signs=lettering.signs,
+        settings=lettering.labels.tags,
+        lines=settings,
     )
     return root
 

@@ -19,7 +19,7 @@ from cfm.counts_stage import run_counts
 from cfm.drawing import TableError, load_drawable, write_svg
 from cfm.gtfs import feed_version
 from cfm.label_settings import load_labels
-from cfm.lettering import letter_view
+from cfm.lettering import LabelInputs, letter_view
 from cfm.linework import draw_map
 from cfm.network import chains_from, load_network
 from cfm.network_stage import run_network
@@ -41,6 +41,7 @@ from cfm.records import recording
 from cfm.relations import Check, check_path, read_relations, run_edges
 from cfm.settings import Settings, load_settings
 from cfm.sheet import grown
+from cfm.signs import make_signs, sign_problems
 from cfm.sources import SourceError, SourceName, adopt, fetch, latest
 from cfm.stages import input_problems, stage_record
 from cfm.streets import build_streets, load_graph
@@ -640,41 +641,76 @@ def _draw(*, data: Path, config: Path) -> None:
     config : Path
         Folder of the map's settings and the corrections.
     """
-    settings = load_settings(path=config / 'map.toml')
     corrections = load_corrections(path=config / 'layout.toml')
-    labels = load_labels(path=config / 'labels.toml')
-    tables = load_drawable(folder=data / 'build')
-    layout = _layout_tables(
-        build=data / 'build',
-        patterns=tables.patterns,
-        shared=corrections.shared,
+    inputs = _label_inputs(
+        data=data, config=config, shared=corrections.shared,
     )
+    settings = inputs.settings
+    for problem in sign_problems(
+        signs=inputs.signs, settings=inputs.labels.tags,
+    ):
+        logger.warning('%s', problem)
     for view in views(settings=settings):
         cloth, problems = plan_view(
             view=view,
-            tables=layout,
+            tables=inputs.layout,
             corrections=corrections,
             settings=settings,
         )
         lettering, unplaced = letter_view(
-            view=view,
-            cloth=cloth,
-            layout=layout,
-            tables=tables,
-            labels=labels,
+            view=view, cloth=cloth, inputs=inputs,
         )
         for problem in problems + unplaced:
             logger.warning('%s', problem)
         path = data / 'out' / DRAWINGS[view.name]
         root = draw_map(
             sheet=view.sheet,
-            tables=tables,
+            tables=inputs.tables,
             cloth=cloth,
             settings=settings.lines,
             lettering=lettering,
         )
         write_svg(root=root, path=path)
         logger.info('draw: wrote %s', path)
+
+
+def _label_inputs(
+    *, data: Path, config: Path, shared: Sequence[SharedRoute],
+) -> LabelInputs:
+    """Load what the drawings are made from.
+
+    Parameters
+    ----------
+    data : Path
+        Folder with the tables in its ``build`` folder.
+    config : Path
+        Folder of the map's settings.
+    shared : Sequence[SharedRoute]
+        Routes to draw as one.
+
+    Returns
+    -------
+    LabelInputs
+        The settings and the tables.
+    """
+    build = data / 'build'
+    labels = load_labels(path=config / 'labels.toml')
+    settings = load_settings(path=config / 'map.toml')
+    tables = load_drawable(folder=build)
+    layout = _layout_tables(
+        build=build, patterns=tables.patterns, shared=shared,
+    )
+    return LabelInputs(
+        layout=layout,
+        tables=tables,
+        signs=make_signs(
+            tagged=layout.tagged,
+            times=pd.read_parquet(build / 'times.parquet'),
+            settings=labels.tags,
+        ),
+        labels=labels,
+        settings=settings,
+    )
 
 
 def _layout_tables(
