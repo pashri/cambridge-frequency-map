@@ -31,6 +31,7 @@ DASHED: Final[frozenset[Frequency]] = frozenset({Frequency.RARE})
 type Side = tuple[int, int]  # ribbon, and 0 for its start or 1 for its end
 type Stretch = tuple[float, float, tuple[str, ...]]  # start and stop in mm
 # along a ribbon, and the routes that share it
+type Span = tuple[int, float]  # street, and where it starts in mm
 
 
 class Part(NamedTuple):
@@ -44,11 +45,18 @@ class Part(NamedTuple):
         Its middle in mm.
     offset : float
         Length in mm of the run before it.
+    streets : tuple[Span, ...]
+        Its streets in order, and how far along it each starts, in mm. The
+        first half of a bend is part of the street before it.
+    ends : tuple[bool, bool]
+        Whether its routes really end at its start and at its end.
     """
 
     routes: tuple[str, ...]
     line: LineString
     offset: float
+    streets: tuple[Span, ...] = ()
+    ends: tuple[bool, bool] = (False, False)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -520,6 +528,7 @@ def _run(
         The run.
     """
     first = ribbons[walk[0][0]]
+    spans = _spans(ribbons=ribbons, walk=walk, lines=lines)
     whole = np.vstack([
         lines[place][::-1] if side else lines[place] for place, side in walk
     ])
@@ -533,7 +542,10 @@ def _run(
     return Run(
         kind=first.kind,
         width=first.width,
-        parts=_parts(line=line, stops=stops),
+        parts=_parts(line=line, stops=stops, spans=spans, ends=(
+            _is_end(ribbons=ribbons, side=walk[0]),
+            _is_end(ribbons=ribbons, side=(walk[-1][0], 1 - walk[-1][1])),
+        )),
         edge=line.buffer(
             first.width / 2 + EDGE, quad_segs=ROUND, cap_style='flat',
         ).difference(others).simplify(SMOOTH),
@@ -567,8 +579,69 @@ def _specks(*, shape: BaseGeometry | None) -> BaseGeometry:
     ])
 
 
+def _spans(
+    *, ribbons: Sequence[Ribbon], walk: Sequence[Side], lines: Sequence[Line],
+) -> list[Span]:
+    """List the streets of a run.
+
+    Parameters
+    ----------
+    ribbons : Sequence[Ribbon]
+        Every ribbon.
+    walk : Sequence[Side]
+        Those of the run, with the end that each starts from.
+    lines : Sequence[Line]
+        Points of every ribbon in mm.
+
+    Returns
+    -------
+    list[Span]
+        The streets in order, each once for each time that the run is on it.
+    """
+    spans: list[Span] = []
+    done = 0.0
+    for place, side in walk:
+        size = float(distances_along(line=lines[place])[-1])
+        tips = ribbons[place].tips
+        for (end, _), start in (
+            (tips[side], done), (tips[1 - side], done + size / 2),
+        ):
+            if not spans or spans[-1][0] != end[0]:
+                spans.append((end[0], start))
+        done += size
+    return spans
+
+
+def _is_end(*, ribbons: Sequence[Ribbon], side: Side) -> bool:
+    """Decide if every route of a ribbon ends at one of its ends.
+
+    Parameters
+    ----------
+    ribbons : Sequence[Ribbon]
+        Every ribbon.
+    side : Side
+        The end.
+
+    Returns
+    -------
+    bool
+        False when another ribbon goes on from there with one of the routes.
+    """
+    place, end = side
+    tip, routes = ribbons[place].tips[end], set(ribbons[place].routes)
+    return not any(
+        tip in other.tips and routes & set(other.routes)
+        for number, other in enumerate(ribbons)
+        if number != place
+    )
+
+
 def _parts(
-    *, line: LineString, stops: Sequence[tuple[tuple[str, ...], float]],
+    *,
+    line: LineString,
+    stops: Sequence[tuple[tuple[str, ...], float]],
+    spans: Sequence[Span],
+    ends: tuple[bool, bool],
 ) -> tuple[Part, ...]:
     """Cut a run where its routes change.
 
@@ -578,13 +651,18 @@ def _parts(
         The run.
     stops : Sequence[tuple[tuple[str, ...], float]]
         Routes of each piece, and how far along the run it ends.
+    spans : Sequence[Span]
+        The streets of the run.
+    ends : tuple[bool, bool]
+        Whether the run really ends at its start and at its end.
 
     Returns
     -------
     tuple[Part, ...]
         The parts. Each but the first covers the end of the one before it.
     """
-    parts, start = [], 0.0
+    parts: list[Part] = []
+    start = 0.0
     for routes, group in groupby(stops, key=itemgetter(0)):
         *_, (_, stop) = group
         begin = max(start - LAP, 0)
@@ -595,6 +673,38 @@ def _parts(
                     SMOOTH, preserve_topology=False,
                 )),
                 offset=begin,
+                streets=_within(spans=spans, begin=begin, stop=stop),
             ))
         start = stop
+    if parts:
+        parts[0] = parts[0]._replace(ends=(ends[0], False))
+        parts[-1] = parts[-1]._replace(ends=(parts[-1].ends[0], ends[1]))
     return tuple(parts)
+
+
+def _within(
+    *, spans: Sequence[Span], begin: float, stop: float,
+) -> tuple[Span, ...]:
+    """List the streets of a stretch of a run.
+
+    Parameters
+    ----------
+    spans : Sequence[Span]
+        The streets of the run.
+    begin, stop : float
+        The stretch, in mm along the run.
+
+    Returns
+    -------
+    tuple[Span, ...]
+        Its streets, and how far along the stretch each starts.
+    """
+    before = [street for street, start in spans if start <= begin + LAP]
+    return (
+        (before[-1], 0.0),
+        *(
+            (street, start - begin)
+            for street, start in spans
+            if begin + LAP < start < stop
+        ),
+    )

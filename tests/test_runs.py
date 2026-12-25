@@ -416,3 +416,43 @@ def test_make_runs_best_class_last() -> None:
         [run.edge.area for run in runs],
         [10 * (run.width + 0.4) for run in runs],
     )
+
+
+def test_make_runs_streets_and_ends() -> None:
+    """A part knows its streets, and which of its ends are real."""
+    straight = [
+        along(1, (0, 0), (10, 0)),
+        along(2, (14, 0), (24, 0)),
+        ribbon((10, 0), (14, 0), tips=(tip(1, 1), tip(2, 0))),
+    ]
+    (run,) = make_runs(ribbons=straight)
+    (part,) = run.parts
+    starts = dict(part.streets)
+    assert part.ends == (True, True)
+    assert starts in (
+        {1: 0, 2: pytest.approx(12)}, {2: 0, 1: pytest.approx(12)},
+    )
+
+
+def test_make_runs_no_end_where_the_class_changes() -> None:
+    """A line that goes on in another class does not end."""
+    runs = make_runs(ribbons=[
+        along(1, (0, 0), (10, 0)),
+        along(2, (14, 0), (24, 0), kind=RARE),
+        ribbon((10, 0), (14, 0), tips=(tip(1, 1), tip(2, 0))),
+    ])
+    parts = {run.kind: run.parts[0] for run in runs}
+    assert sorted(parts[REGULAR].ends) == [False, True]
+    assert sorted(parts[RARE].ends) == [False, True]
+
+
+def test_make_runs_end_of_one_of_two_routes() -> None:
+    """Inside a run only its first and last part can have an end."""
+    (run,) = make_runs(ribbons=[
+        along(1, (0, 0), (10, 0), routes='AB'),
+        along(2, (14, 0), (24, 0), routes='A'),
+        ribbon((10, 0), (14, 0), tips=(tip(1, 1), tip(2, 0)), routes='A'),
+    ])
+    assert len(run.parts) == 2
+    assert run.parts[0].ends == (True, False)
+    assert run.parts[1].ends == (False, True)
