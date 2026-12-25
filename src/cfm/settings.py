@@ -318,10 +318,10 @@ def load_settings(*, path: Path) -> Settings:
         of the lines or the insets is wrong.
     """
     tables = read_toml(path=path)
-    problems = _key_problems(kind=Settings, table=tables, prefix='') or [
+    problems = key_problems(kind=Settings, table=tables, prefix='') or [
         problem
         for group in fields(Settings)
-        for problem in _group_problems(
+        for problem in group_problems(
             kind=cast(type[Any], group.type),
             name=group.name,
             value=tables[group.name],
@@ -333,19 +333,23 @@ def load_settings(*, path: Path) -> Settings:
     if problems:
         raise SettingsError(f'{path}: {", ".join(problems)}')
     return Settings(
-        sheet=_group(kind=SheetSettings, name='sheet', tables=tables),
-        base=_group(kind=BaseSettings, name='base', tables=tables),
-        streets=_group(kind=StreetSettings, name='streets', tables=tables),
-        stops=_group(kind=StopSettings, name='stops', tables=tables),
-        shapes=_group(kind=ShapeSettings, name='shapes', tables=tables),
-        checks=_group(kind=CheckSettings, name='checks', tables=tables),
-        network=_group(kind=NetworkSettings, name='network', tables=tables),
-        lines=_group(kind=LineSettings, name='lines', tables=tables),
-        insets=_group(kind=InsetSettings, name='insets', tables=tables),
+        sheet=read_group(kind=SheetSettings, name='sheet', tables=tables),
+        base=read_group(kind=BaseSettings, name='base', tables=tables),
+        streets=read_group(
+            kind=StreetSettings, name='streets', tables=tables,
+        ),
+        stops=read_group(kind=StopSettings, name='stops', tables=tables),
+        shapes=read_group(kind=ShapeSettings, name='shapes', tables=tables),
+        checks=read_group(kind=CheckSettings, name='checks', tables=tables),
+        network=read_group(
+            kind=NetworkSettings, name='network', tables=tables,
+        ),
+        lines=read_group(kind=LineSettings, name='lines', tables=tables),
+        insets=read_group(kind=InsetSettings, name='insets', tables=tables),
     )
 
 
-def _group[T](*, kind: type[T], name: str, tables: Mapping[str, Any]) -> T:
+def read_group[T](*, kind: type[T], name: str, tables: Mapping[str, Any]) -> T:
     """Build one group of settings from its table.
 
     Parameters
@@ -370,7 +374,7 @@ def _group[T](*, kind: type[T], name: str, tables: Mapping[str, Any]) -> T:
     )
 
 
-def _group_problems(
+def group_problems(
     *, kind: type[Any], name: str, value: Any,
 ) -> list[str]:
     """Find what stops a value from being one group of settings.
@@ -392,10 +396,10 @@ def _group_problems(
     """
     if not isinstance(value, dict):
         return [f'{name} is not a table']
-    return _key_problems(kind=kind, table=value, prefix=f'{name}.')
+    return key_problems(kind=kind, table=value, prefix=f'{name}.')
 
 
-def _key_problems(
+def key_problems(
     *, kind: type[Any], table: Mapping[str, Any], prefix: str,
 ) -> list[str]:
     """Find where a table's keys differ from the fields of a dataclass.

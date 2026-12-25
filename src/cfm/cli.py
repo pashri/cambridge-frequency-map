@@ -18,6 +18,7 @@ from cfm.counts import route_keys, tag_routes
 from cfm.counts_stage import run_counts
 from cfm.drawing import TableError, load_drawable, write_svg
 from cfm.gtfs import feed_version
+from cfm.label_settings import load_labels
 from cfm.linework import draw_map
 from cfm.network import chains_from, load_network
 from cfm.network_stage import run_network
@@ -743,6 +744,7 @@ def _build(
     load_terms(path=config / 'terms.toml')
     load_overrides(path=config / 'overrides.toml')
     load_corrections(path=config / 'layout.toml')
+    load_labels(path=config / 'labels.toml')
     names = list(SourceName)
     if refresh and _fetch(store=data / 'sources', names=names):
         return 1

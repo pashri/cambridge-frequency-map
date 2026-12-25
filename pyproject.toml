@@ -62,7 +62,7 @@ extension-pkg-allow-list = ["osmium"]
 
 [tool.pylint.design]
 max-args = 6
-max-attributes = 9
+max-attributes = 10
 min-public-methods = 1
 
 [tool.pylint."messages control"]

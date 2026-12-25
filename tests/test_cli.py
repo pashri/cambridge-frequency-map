@@ -26,7 +26,7 @@ from cfm.sources import SOURCES, SourceName
 
 CONFIG: Final[Path] = Path(__file__).parents[1] / 'config'
 CONFIG_FILES: Final[tuple[str, ...]] = (
-    'map.toml', 'terms.toml', 'overrides.toml', 'layout.toml',
+    'map.toml', 'terms.toml', 'overrides.toml', 'layout.toml', 'labels.toml',
 )
 
 

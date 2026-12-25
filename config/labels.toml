@@ -1,0 +1,39 @@
+[tags]
+number = 2.1         # mm, size of the type
+letters = 1.39       # mm, size of the type
+lift = 0.71          # mm, of the letters over the number's baseline
+height = 2.86        # mm
+pad = 0.5            # mm at each end
+corner = 0.46        # mm, radius
+apart = 0.3          # mm between the tags of a group
+repeat = 110         # mm; longest stretch without a tag
+rounded = ["SESX:8", "A2BR:18"] # tags with round ends
+
+[tags.part]          # mm; least distance between the tags of a line
+main = 45
+inset = 60
+
+[stops]
+place = 130          # metres; kerbs of one name this near are one stop
+reach = 170          # metres from a stop to its line
+side = 90            # metres; stops of two streets this near are one
+dot = 0.36           # mm, radius
+ringed = 0.33        # mm, radius on a thin line
+ring = 0.16          # mm
+thin = 0.9           # mm; a narrower line is thin
+
+[names]
+place = 2.4          # mm, size of the type
+street = 2.1         # mm, size of the type
+
+[[district]]
+name = "Arbury"
+point = [544950, 260500]
+
+[[district]]
+name = "King's Hedges"
+point = [546000, 261050]
+
+[[district]]
+name = "Abbey"
+point = [548150, 259050]
