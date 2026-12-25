@@ -338,8 +338,8 @@ def name_problems(
         if isinstance(put.item.thing, (PlaceName, StreetName))
     ]
     streets = sorted({
-        item.thing.name for item in left if isinstance(item.thing, StreetName)
-    } - set(names))
+        item.name for item in left if isinstance(item.thing, StreetName)
+    } - {put.item.name for put in placed})
     return [
         *(
             f'no room for {item.name}'

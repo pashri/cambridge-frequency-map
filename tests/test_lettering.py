@@ -1,4 +1,5 @@
 """Tests for drawing the stops, the names and the tags."""
+from dataclasses import replace
 from pathlib import Path
 from typing import Final
 from xml.etree.ElementTree import Element
@@ -226,16 +227,17 @@ def test_draw_names(labels: LabelSettings) -> None:
 def test_name_problems() -> None:
     """Names with no place are listed, and letters of unknown width."""
     def street(name: str) -> Item[PlaceName | StreetName]:
-        return name_of(StreetName(name, ()))
+        return replace(name_of(StreetName(name, ())), name=name)
 
     assert name_problems(
         placed=[Placed(street('Mill Road'), 0), Placed(street('Rhŷl'), 0)],
         left=[
             street('Mill Road'), street('Short Street'), street('Bene\'t'),
+            replace(street('Mill Road'), name='Mill Road (545000 258000)'),
             name_of(PlaceName('Coton', 'village', (), None)),
         ],
     ) == [
         'no room for the name of Coton',
-        'no room to name Bene\'t, Short Street',
+        'no room to name Bene\'t, Mill Road (545000 258000), Short Street',
         'the width of ŷ in "Rhŷl" is a guess',
     ]

@@ -226,6 +226,7 @@ def streets_of(
     lines: Mapping[str, Sequence[Place]],
     coaches: Sequence[str] = (),
     kinds: Mapping[str, str] | None = None,
+    called: Mapping[str, str] | None = None,
 ) -> tuple[LayoutTables, Tables]:
     """Make the tables of some streets with a bus on each.
 
@@ -239,6 +240,8 @@ def streets_of(
         Streets that only a coach uses.
     kinds : Mapping[str, str] | None
         Kinds of the streets that are not residential.
+    called : Mapping[str, str] | None
+        Names of the streets whose key in `lines` is not their name.
 
     Returns
     -------
@@ -261,7 +264,7 @@ def streets_of(
         streets=gpd.GeoDataFrame(
             {
                 'edge_id': names,
-                'name': names,
+                'name': [(called or {}).get(name, name) for name in names],
                 'kind': [
                     (kinds or {}).get(name, 'residential') for name in names
                 ],
@@ -371,6 +374,36 @@ def test_street_items_long_street_twice(
     assert len(items) == 2
     assert items[0].twins == items[1].twins
     assert items[0].apart[0] == 110 and items[0].apart[1] > 1000
+
+
+def test_street_items_one_name_in_two_villages(
+    find: Callable[..., dict[str, list[Item[StreetName]]]],
+) -> None:
+    """Streets far apart that share a name are each named where they are."""
+    items = find((10, 50), (290, 50), lines={
+        'High Street': [(10, 50.5), (70, 50.5)],
+        'Mill Road': [(70, 50.5), (200, 50.5)],
+        'high': [(200, 50.5), (270, 50.5)],
+    }, called={'high': 'High Street'})['High Street']
+    assert len(items) == 2
+    assert items[0].twins != items[1].twins
+    assert {item.name for item in items} == {
+        'High Street (540400 260500)', 'High Street (542360 260500)',
+    }
+    sides = sorted(item.rects[..., 0].mean() for item in items)
+    assert sides[0] < 70 and sides[1] > 200
+
+
+def test_street_items_gap_in_a_street(
+    find: Callable[..., dict[str, list[Item[StreetName]]]],
+) -> None:
+    """A short gap does not make two streets of one."""
+    (item,) = find((10, 50), (290, 50), lines={
+        'High Street': [(10, 50.5), (60, 50.5)],
+        'Mill Road': [(60, 50.5), (80, 50.5)],
+        'high': [(80, 50.5), (130, 50.5)],
+    }, called={'high': 'High Street'})['High Street']
+    assert item.name == 'High Street'
 
 
 def test_street_items_only_streets_with_buses(

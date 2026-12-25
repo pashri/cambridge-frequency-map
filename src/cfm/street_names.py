@@ -1,5 +1,5 @@
 """Where the names of the streets with buses can go."""
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Iterator, Mapping, Sequence
 from itertools import groupby
 from operator import itemgetter
@@ -8,6 +8,8 @@ from typing import Final, NamedTuple, cast
 import numpy as np
 import shapely
 from numpy.typing import NDArray
+from scipy.sparse import coo_array
+from scipy.sparse.csgraph import connected_components
 from shapely import LineString, MultiLineString, Polygon, STRtree
 from shapely.ops import linemerge, substring
 
@@ -33,6 +35,7 @@ SPECK: Final[float] = 0.5  # mm; a shorter stretch is left out
 SHARE: Final[float] = 0.8  # of the name that its street is long, at least
 LEAST: Final[Mapping[bool, float]] = {True: 9, False: 14}  # mm that a street
 # is long, at least, on the main map and in an inset
+SAME: Final[float] = 400  # metres between two parts of one street, at most
 TWICE: Final[float] = 150  # mm; a longer street is named twice
 FIRST: Final[int] = 25  # busiest streets, which are placed early
 RANKS: Final[tuple[float, float]] = (1.5, 4)  # of those, and of the others
@@ -88,6 +91,8 @@ class Stretch(NamedTuple):
 
     Attributes
     ----------
+    name : str
+        The name.
     lines : list[LineString]
         Its middle in mm.
     traffic : float
@@ -96,6 +101,7 @@ class Stretch(NamedTuple):
         Half the width of the widest bundle on it, in mm.
     """
 
+    name: str
     lines: list[LineString]
     traffic: float
     half: float
@@ -174,18 +180,18 @@ def street_items(
         sheet=view.sheet, cloth=cloth, cover=cover, size=settings.street,
     )
     items = []
-    for place, (name, stretch) in enumerate(sorted(
-        _stretches(
+    for place, (title, stretch) in enumerate(sorted(
+        _titled(sheet=view.sheet, stretches=_stretches(
             sheet=view.sheet,
             layout=layout,
             halves=_halves(cloth=cloth),
             names=_street_names(layout=layout, tables=tables),
-        ).items(),
+        )).items(),
         key=lambda item: (-item[1].traffic, item[0]),
     )):
         lines = _joined(lines=stretch.lines)
         spots = _spots(
-            name=name,
+            name=stretch.name,
             lines=lines,
             half=stretch.half,
             writer=writer,
@@ -193,7 +199,8 @@ def street_items(
         )
         for again in range(1 + (main and _is_long(lines=lines))):
             items.append(_item(
-                name=name,
+                name=stretch.name,
+                title=title,
                 spots=spots,
                 rank=RANKS[place >= FIRST or bool(again)] + place * TURN,
             ))
@@ -251,7 +258,7 @@ def _spots(
 
 
 def _item(
-    *, name: str, spots: Sequence[Spot], rank: float,
+    *, name: str, title: str, spots: Sequence[Spot], rank: float,
 ) -> Item[StreetName]:
     """Put the positions of a name together.
 
@@ -259,6 +266,8 @@ def _item(
     ----------
     name : str
         The name.
+    title : str
+        What tells the street from others with the name.
     spots : Sequence[Spot]
         Its positions.
     rank : float
@@ -271,8 +280,8 @@ def _item(
     """
     return Item(
         thing=StreetName(name, tuple(spot.path for spot in spots)),
-        name=name,
-        twins=name,
+        name=title,
+        twins=title,
         apart=APART,
         rank=rank,
         must=False,
@@ -424,8 +433,8 @@ def _stretches(
     layout: LayoutTables,
     halves: Mapping[int, float],
     names: Mapping[int, Sequence[tuple[str, LineString]]],
-) -> dict[str, Stretch]:
-    """Put the stretches of each name on the sheet together.
+) -> list[Stretch]:
+    """List the stretches of each street on the sheet.
 
     Parameters
     ----------
@@ -440,27 +449,100 @@ def _stretches(
 
     Returns
     -------
-    dict[str, Stretch]
-        The stretches by name.
+    list[Stretch]
+        The stretches. Those of one name that are near are one.
     """
     hourly = layout.counts[
         layout.counts['route'] != COACH_ROUTE
     ].groupby('street')['hourly'].sum().to_dict()
     frame = shapely.box(*sheet.frame)
-    found: dict[str, Stretch] = {}
+    found: dict[str, list[Stretch]] = {}
     for street, stretches in names.items():
         for name, line in stretches:
             shown = _shown(line=sheet.to_paper(geometry=line), frame=frame)
-            if not shown:
-                continue
-            lines, traffic, half = found.get(name, Stretch([], 0, 0))
-            found[name] = Stretch(
-                lines + shown,
-                traffic + sum(part.length for part in shown)
-                * (1 + hourly.get(street, 0)),
-                max(half, halves.get(street, 0)),
+            found.setdefault(name, []).extend(
+                Stretch(
+                    name,
+                    [part],
+                    part.length * (1 + hourly.get(street, 0)),
+                    halves.get(street, 0),
+                )
+                for part in shown
             )
-    return found
+    near = SAME / sheet.metres(millimetres=1)
+    return [
+        stretch
+        for parts in found.values() if parts
+        for stretch in _together(parts=parts, near=near)
+    ]
+
+
+def _together(*, parts: Sequence[Stretch], near: float) -> list[Stretch]:
+    """Put the parts of a name that are near each other together.
+
+    Parameters
+    ----------
+    parts : Sequence[Stretch]
+        The parts, which have one name.
+    near : float
+        Farthest that two parts of one street are from each other, in mm.
+
+    Returns
+    -------
+    list[Stretch]
+        One for each street.
+    """
+    lines = [line for part in parts for line in part.lines]
+    pairs = shapely.STRtree(lines).query(
+        lines, predicate='dwithin', distance=near,
+    )
+    count, groups = connected_components(coo_array(
+        (np.ones(pairs.shape[1]), pairs), shape=(len(parts), len(parts)),
+    ), directed=False)
+    streets = []
+    for group in range(count):
+        mine = [parts[number] for number in np.flatnonzero(
+            groups == group,
+        ).tolist()]
+        streets.append(Stretch(
+            mine[0].name,
+            [line for part in mine for line in part.lines],
+            sum(part.traffic for part in mine),
+            max(part.half for part in mine),
+        ))
+    return streets
+
+
+def _titled(
+    *, sheet: Sheet, stretches: Sequence[Stretch],
+) -> dict[str, Stretch]:
+    """Tell the streets with one name apart.
+
+    Parameters
+    ----------
+    sheet : Sheet
+        The sheet.
+    stretches : Sequence[Stretch]
+        The streets.
+
+    Returns
+    -------
+    dict[str, Stretch]
+        The streets by name, with the easting and northing of the middle of
+        the longest part when there are several with the name.
+    """
+    counts = Counter(stretch.name for stretch in stretches)
+    titled = {}
+    for stretch in stretches:
+        title = stretch.name
+        if counts[title] > 1:
+            longest = max(stretch.lines, key=lambda line: line.length)
+            place = sheet.to_ground(
+                geometry=longest.interpolate(0.5, normalized=True),
+            )
+            title += f' ({place.x:.0f} {place.y:.0f})'
+        titled[title] = stretch
+    return titled
 
 
 def _shown(*, line: LineString, frame: Polygon) -> list[LineString]:

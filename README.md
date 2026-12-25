@@ -375,9 +375,11 @@ and northing:
 - tags with no room at the end of a line, at a box, at the frame or in the
   middle of a line. Look whether the routes have a tag near there.
 - how many other tags have no room. Nothing needs doing.
-- a place with no room for its name, and the streets with none
+- a place with no room for its name, and the streets with none. Streets far
+  apart with one name are told apart by an easting and a northing.
 - a name with a letter whose width is a guess. Check that it fits.
 - a route of `rounded` that is not in the timetable. Correct or remove it.
+- routes of two operators with the same tag. Add one of them to `rounded`.
 
 ## Proof sheet
 

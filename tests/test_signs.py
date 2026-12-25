@@ -116,3 +116,20 @@ def test_sign_problems_route_that_is_gone(tags: TagSettings) -> None:
     problems = sign_problems(signs=signs, settings=tags)
     assert len(problems) == 1
     assert 'A2BR:18' in problems[0]
+
+
+def test_sign_problems_two_routes_look_the_same(tags: TagSettings) -> None:
+    """Routes with one number need tags of different shapes."""
+    tagged = {
+        'p': 'SCCM:7', 'q': 'NEWB:7', 'r': 'SCCM:8', 's': 'SESX:8',
+        't': 'A2BR:18',
+    }
+    signs = make_signs(
+        tagged=tagged,
+        times=times_of(*((pattern, 1, '1111111') for pattern in tagged)),
+        settings=tags,
+    )
+    assert sign_problems(signs=signs, settings=tags) == [
+        'NEWB:7 and SCCM:7 have the same tag; add one to rounded in '
+        'labels.toml',
+    ]

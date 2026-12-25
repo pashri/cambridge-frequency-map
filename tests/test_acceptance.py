@@ -37,7 +37,7 @@ SOURCE_FILES: Final[tuple[str, ...]] = (
 MOST_TIGHT: Final[dict[str, int]] = {'main': 9, 'centre': 2, 'hospital': 2}
 LEAST_NAMED: Final[dict[str, tuple[int, int]]] = {  # lines of
     # the names of places, and names of streets
-    'map': (48, 99), 'centre': (1, 15), 'hospital': (2, 15),
+    'map': (48, 133), 'centre': (1, 15), 'hospital': (2, 15),
 }
 MOST_COVERED: Final[dict[str, float]] = {  # share of the lines under tags
     'map': 0.1, 'centre': 0.22, 'hospital': 0.12,

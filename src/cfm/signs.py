@@ -80,7 +80,7 @@ def make_signs(
 def sign_problems(
     *, signs: Mapping[str, Sign], settings: TagSettings,
 ) -> list[str]:
-    """Find the routes with round ends that are not in the timetable.
+    """Find the wrong routes with round ends, and tags that look the same.
 
     Parameters
     ----------
@@ -92,12 +92,24 @@ def sign_problems(
     Returns
     -------
     list[str]
-        One problem for each, empty when fine.
+        One problem for each route that is not in the timetable, and one
+        for each set of routes with the same tag. Empty when fine.
     """
+    alike: dict[tuple[str, bool], list[str]] = {}
+    for route, sign in sorted(signs.items()):
+        alike.setdefault((sign.number, sign.rounded), []).append(route)
     return [
-        f'rounded in labels.toml: no route {route} in the timetable'
-        for route in settings.rounded
-        if route not in signs
+        *(
+            f'rounded in labels.toml: no route {route} in the timetable'
+            for route in settings.rounded
+            if route not in signs
+        ),
+        *(
+            f'{" and ".join(routes)} have the same tag; add one to rounded '
+            'in labels.toml'
+            for routes in alike.values()
+            if len(routes) > 1
+        ),
     ]
 
 
