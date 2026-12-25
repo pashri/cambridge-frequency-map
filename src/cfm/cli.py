@@ -13,8 +13,8 @@ import pandas as pd
 
 from cfm.basemap import build_base, find_places
 from cfm.config import ConfigError
-from cfm.corrections import load_corrections
-from cfm.counts import route_keys
+from cfm.corrections import SharedRoute, load_corrections
+from cfm.counts import route_keys, tag_routes
 from cfm.counts_stage import run_counts
 from cfm.drawing import TableError, load_drawable, write_svg
 from cfm.gtfs import feed_version
@@ -643,9 +643,8 @@ def _draw(*, data: Path, config: Path) -> None:
     tables = load_drawable(folder=data / 'build')
     layout = _layout_tables(
         build=data / 'build',
-        routes=route_keys(
-            patterns=tables.patterns, shared=corrections.shared,
-        ),
+        patterns=tables.patterns,
+        shared=corrections.shared,
     )
     for view in views(settings=settings):
         cloth, problems = plan_view(
@@ -667,15 +666,19 @@ def _draw(*, data: Path, config: Path) -> None:
         logger.info('draw: wrote %s', path)
 
 
-def _layout_tables(*, build: Path, routes: dict[str, str]) -> LayoutTables:
+def _layout_tables(
+    *, build: Path, patterns: pd.DataFrame, shared: Sequence[SharedRoute],
+) -> LayoutTables:
     """Load the network and the counts.
 
     Parameters
     ----------
     build : Path
         Folder of the tables.
-    routes : dict[str, str]
-        Route of each pattern.
+    patterns : pd.DataFrame
+        The stop patterns.
+    shared : Sequence[SharedRoute]
+        Routes to draw as one.
 
     Returns
     -------
@@ -688,7 +691,8 @@ def _layout_tables(*, build: Path, routes: dict[str, str]) -> LayoutTables:
             table=pd.read_parquet(build / 'chains.parquet'),
         )),
         counts=pd.read_parquet(build / 'counts.parquet'),
-        routes=routes,
+        routes=route_keys(patterns=patterns, shared=shared),
+        tagged=tag_routes(patterns=patterns, shared=shared),
     )
 
 

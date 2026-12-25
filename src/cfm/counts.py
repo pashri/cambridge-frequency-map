@@ -16,6 +16,7 @@ from cfm.settings import LineSettings
 __all__ = [
     'COACH_ROUTE', 'RANK', 'Frequency', 'call_positions', 'classify',
     'empty_streets', 'hourly_counts', 'route_keys', 'shared_problems',
+    'tag_routes',
 ]
 
 COACH_ROUTE: Final[str] = 'coach'
@@ -47,6 +48,41 @@ def route_keys(
     first = {
         route: entry.routes[0] for entry in shared for route in entry.routes
     }
+    return {
+        pattern_id: COACH_ROUTE if coach else first.get(route, route)
+        for pattern_id, route, coach in zip(
+            patterns['pattern_id'],
+            _route_names(patterns=patterns),
+            patterns['coach'],
+            strict=True,
+        )
+    }
+
+
+def tag_routes(
+    *, patterns: pd.DataFrame, shared: Sequence[SharedRoute],
+) -> dict[str, str]:
+    """Name the route that the tag of each pattern shows.
+
+    Parameters
+    ----------
+    patterns : pd.DataFrame
+        The stop patterns.
+    shared : Sequence[SharedRoute]
+        Routes to draw as one.
+
+    Returns
+    -------
+    dict[str, str]
+        ``operator:number`` by pattern id, and ``COACH_ROUTE`` for coaches.
+        Shared routes with the same number have the first of them.
+    """
+    first: dict[str, str] = {}
+    for entry in shared:
+        by_number: dict[str, str] = {}
+        for route in entry.routes:
+            number = route.partition(':')[2]
+            first[route] = by_number.setdefault(number, route)
     return {
         pattern_id: COACH_ROUTE if coach else first.get(route, route)
         for pattern_id, route, coach in zip(

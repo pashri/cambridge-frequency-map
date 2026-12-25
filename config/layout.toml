@@ -59,3 +59,11 @@ views = ["centre"]
 [[shared]]
 name = "114, run by two operators"
 routes = ["A2BR:114", "STCB:114"]
+
+[[shared]]
+name = "U1 and U2"
+routes = ["WHIP:U1", "WHIP:U2"]
+
+[[shared]]
+name = "13 and 13A"
+routes = ["SCCM:13A", "SCCM:13"]

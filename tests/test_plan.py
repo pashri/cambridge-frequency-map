@@ -85,6 +85,7 @@ def tables_of(
             columns=['street', 'route', 'kind'],
         ),
         routes={route: route for route in chains or {}},
+        tagged={route: route for route in chains or {}},
     )
 
 
@@ -141,6 +142,35 @@ def test_plan_view_main_and_inset_differ(
             Frequency.REGULAR,
         }
         assert not problems
+
+
+def test_plan_view_members(
+    by_name: dict[str, View],
+    make_network: Callable[..., Network],
+    map_settings: Settings,
+) -> None:
+    """A shared line knows which of its routes are on each street."""
+    tables = tables_of(
+        network=make_network(
+            nodes={
+                1: (545400, 256000), 2: (546000, 256000), 3: (546600, 256000),
+            },
+            streets={1: (1, 2), 2: (2, 3)},
+        ),
+        kinds={1: {'WHIP:U1': 'frequent'}, 2: {'WHIP:U1': 'regular'}},
+        chains={'WHIP:U1': [1], 'WHIP:U2': [1, 2]},
+    )
+    cloth, _ = plan_view(
+        view=by_name['hospital'],
+        tables=replace(
+            tables, routes=dict.fromkeys(tables.routes, 'WHIP:U1'),
+        ),
+        corrections=NONE,
+        settings=map_settings,
+    )
+    assert cloth.members == {
+        1: {'WHIP:U1': ('WHIP:U1', 'WHIP:U2')}, 2: {'WHIP:U1': ('WHIP:U2',)},
+    }
 
 
 @pytest.mark.parametrize(

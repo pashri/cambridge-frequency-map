@@ -17,6 +17,7 @@ from cfm.counts import (
     hourly_counts,
     route_keys,
     shared_problems,
+    tag_routes,
 )
 from cfm.gtfs import WEEKDAY_COLUMNS
 from cfm.network import Network
@@ -464,6 +465,22 @@ def test_route_keys_shared_and_coach(route_table: pd.DataFrame) -> None:
         'P3': COACH_ROUTE,
         'P4': COACH_ROUTE,
         'P5': 'WHIP:U1',
+    }
+
+
+def test_tag_routes_own_numbers(route_table: pd.DataFrame) -> None:
+    """A shared route keeps its number unless an earlier one has the same."""
+    table = pd.concat([route_table, pd.DataFrame(
+        [('P6', 'WHIP', 'U2', False)], columns=route_table.columns,
+    )])
+    pair = SharedRoute(name='Pair', routes=('WHIP:U1', 'WHIP:U2'))
+    assert tag_routes(patterns=table, shared=[SHARED, pair]) == {
+        'P1': 'A2BR:114',
+        'P2': 'A2BR:114',
+        'P3': COACH_ROUTE,
+        'P4': COACH_ROUTE,
+        'P5': 'WHIP:U1',
+        'P6': 'WHIP:U2',
     }
 
 

@@ -1,6 +1,6 @@
 """The ordered lines as smooth parallel curves on paper."""
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Final, cast
 
 import numpy as np
@@ -33,6 +33,7 @@ SPARE: Final[tuple[float, float]] = (0.8, 0.6)  # mm round a label, both
 TRIES: Final[int] = 50  # at most, to settle the middle of a box
 
 type Links = Mapping[int, Sequence[tuple[End, End]]]
+type Members = Mapping[int, Mapping[str, tuple[str, ...]]]
 type Tip = tuple[End, int]  # strand, and 0 for its start or 1 for its end
 
 
@@ -77,12 +78,16 @@ class Cloth:
         Lines of the label of each box, by node.
     tight : tuple[int, ...]
         Nodes, boxes left out, where bundles still overlap.
+    members : Mapping[int, Mapping[str, tuple[str, ...]]]
+        The routes that run on each street, sorted, by street and by the
+        route that they are drawn as.
     """
 
     ribbons: tuple[Ribbon, ...]
     outlines: Mapping[int, Polygon]
     labels: Mapping[int, tuple[str, ...]]
     tight: tuple[int, ...]
+    members: Members = field(default_factory=dict)
 
 
 def lay(*, weave: Weave, sheet: Sheet, settings: LineSettings) -> Cloth:

@@ -1,7 +1,7 @@
 """The lines of each drawing, planned from the network and the counts."""
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 import pandas as pd
@@ -24,7 +24,7 @@ from cfm.frequency import RANK, Frequency
 from cfm.hiding import hidden_parts
 from cfm.network import Network, StreetChain
 from cfm.order import order_strands
-from cfm.ribbons import Cloth, Ribbon, lay
+from cfm.ribbons import Cloth, Members, Ribbon, lay
 from cfm.room import Ground, fold_stubs, make_room, merge_box
 from cfm.runs import joined_ribbons
 from cfm.settings import Settings
@@ -66,13 +66,16 @@ class LayoutTables:
     counts : pd.DataFrame
         ``street``, ``route`` and ``kind``.
     routes : Mapping[str, str]
-        Route of each pattern.
+        Route of each pattern, as it is drawn.
+    tagged : Mapping[str, str]
+        Route of each pattern, as its tag shows it.
     """
 
     network: Network
     chains: tuple[StreetChain, ...]
     counts: pd.DataFrame
     routes: Mapping[str, str]
+    tagged: Mapping[str, str]
 
 
 def views(*, settings: Settings) -> tuple[View, ...]:
@@ -173,6 +176,9 @@ def plan_view(
         sheet=view.sheet,
         settings=settings.lines,
     )
+    cloth = replace(
+        cloth, members=_members(chains=ground.chains, tables=tables),
+    )
     problems += _idle_areas(
         view=view, network=ground.network, areas=corrections.areas,
     )
@@ -202,6 +208,39 @@ def _kinds(*, counts: pd.DataFrame) -> dict[int, dict[str, Frequency]]:
     ):
         kinds[street][route] = Frequency(kind)
     return dict(kinds)
+
+
+def _members(
+    *, chains: Sequence[StreetChain], tables: LayoutTables,
+) -> Members:
+    """Find the routes that each drawn route stands for on each street.
+
+    Parameters
+    ----------
+    chains : Sequence[StreetChain]
+        The streets that each piece of a run follows.
+    tables : LayoutTables
+        The route of each pattern, as drawn and as its tag shows it.
+
+    Returns
+    -------
+    Members
+        The routes, sorted, by street and drawn route.
+    """
+    found: defaultdict[int, defaultdict[str, set[str]]] = defaultdict(
+        lambda: defaultdict(set),
+    )
+    for chain in chains:
+        drawn = tables.routes[chain.pattern_id]
+        for visit in chain.visits:
+            found[visit.street][drawn].add(tables.tagged[chain.pattern_id])
+    return {
+        street: {
+            drawn: tuple(sorted(routes))
+            for drawn, routes in sorted(found[street].items())
+        }
+        for street in sorted(found)
+    }
 
 
 def _boxed(

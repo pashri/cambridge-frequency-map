@@ -287,11 +287,11 @@ def test_acceptance_counts(
     """The known routes have known counts, and no street is lost."""
     counts = pd.read_parquet(_built / 'counts.parquet')
     best = counts.groupby('route')['hourly'].max()
-    assert len(best) == 48
+    assert len(best) == 46
     assert 'coach' in best and 'A2BR:114' in best
-    assert 'STCB:114' not in best
+    assert not {'STCB:114', 'WHIP:U2', 'SCCM:13'} & set(best.index)
     assert best['SCCM:1'] == pytest.approx(5.2, abs=0.2)
-    assert best['WHIP:U1'] == pytest.approx(2.2, abs=0.2)
+    assert best['WHIP:U1'] == pytest.approx(4.2, abs=0.2)
     caplog.set_level(logging.INFO)
     assert main([
         '--data', str(_built.parent), '--config', str(ROOT / 'config'),
