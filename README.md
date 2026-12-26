@@ -6,10 +6,11 @@ sheet.
 It shows the streets, railways, water and green space of the city and the
 villages around it, with every bus and coach route that stops there in one
 normal week of term. The colour and the width of a line say how often buses run
-in the middle of a weekday, and lines on one street are side by side. Two insets
-at 1:10,000 show the city centre and the hospital. Every line has tags with its
+in the middle of a weekday, and lines on one street are side by side. Three
+insets at 1:10,000 show the city centre, the station and the hospital. Every line has tags with its
 route number, and the stops, the streets with buses and the places are marked.
-Each line that goes on past the edge has an arrow and the place it goes to.
+Each line that goes on past the edge has an arrow and the place it goes to. The
+A1 poster has the map, the insets and a list of every route.
 A proof sheet lists the
 routes whose streets need checking by eye.
 
@@ -111,7 +112,7 @@ inside = [544870, 257790]
 name = "Station Place"
 label = ["Station", "Place"]
 points = [[546043, 257067], [546034, 256955]]
-views = ["main", "hospital"]
+views = ["main", "station"]
 
 [[by_class]]
 name = "Around Drummer Street"
@@ -138,8 +139,8 @@ routes = ["A2BR:114", "STCB:114"]
 - `[[shared]]` counts several routes as one, under the name of the first.
   `routes` has the operator's code and the route number of each. Routes with
   different numbers share a line, and each has a tag where it runs.
-- `views` are the drawings that a box or an area is in: `main`, `centre` and
-  `hospital`.
+- `views` are the drawings that a box or an area is in: `main`, `centre`,
+  `station` and `hospital`.
 - `name` is the place or the route, for messages.
 
 Points are eastings and northings in metres on the National Grid (EPSG:27700).
@@ -161,6 +162,14 @@ Sizes in `config/labels.toml` are in mm on the sheet, and `place`, `reach` and
   number. It tells two routes with the same number apart.
 - `[[district]]` adds the name of a part of the city. `name` is what it says,
   and `point` is the middle of it, as an easting and a northing.
+
+Then run `uv run cfm draw`.
+
+### Change the words of the poster
+
+`config/poster.toml` has the title, the captions of the insets, and `[ends]`:
+where each route starts and ends, by operator's code and number. How often a
+route runs is worked out from the timetable.
 
 Then run `uv run cfm draw`.
 
@@ -334,12 +343,14 @@ timetable.
 uv run cfm draw
 ```
 
-This reads the tables of every stage before it and writes three drawings at true
+This reads the tables of every stage before it and writes five drawings at true
 size to `data/out/`:
 
 - `map.svg`: the whole sheet
 - `centre.svg`: the city centre inset
-- `hospital.svg`: the hospital inset, up to the station
+- `station.svg`: the inset of the station and Hills Road
+- `hospital.svg`: the hospital inset
+- `poster.svg`: the map with the insets, the list of the routes and the key
 
 Each class has a line of its own colour and width, from `[lines]` in
 `config/map.toml`. The more frequent a line is, the nearer the top it is drawn.
@@ -397,9 +408,20 @@ and northing:
   apart with one name are told apart by an easting and a northing.
 - a name with a letter whose width is a guess. Check that it fits.
 - a route of `rounded` that is not in the timetable. Correct or remove it.
+- a route without ends in `poster.toml`, and ends there for a route that is not
+  on the map. Correct the file.
 - a route that leaves the map and has no place in `edge.toml`, and a place there
   whose route does not leave. Correct the file.
 - routes of two operators with the same tag. Add one of them to `rounded`.
+
+## PDF
+
+```sh
+uv run cfm pdf
+```
+
+This prints `poster.svg` to `data/out/poster.pdf`, one A1 page, with Google
+Chrome. It is for a Mac with Chrome in its usual place.
 
 ## Trains
 
@@ -457,7 +479,7 @@ is deployed when a push to `main` changes it. To put new drawings on it, copy
 them in, and correct the dates in `site/index.html`:
 
 ```sh
-cp data/out/map.svg data/out/centre.svg data/out/hospital.svg site/
+cp data/out/{map,centre,station,hospital}.svg data/out/poster.pdf site/
 ```
 
 ## Credits and licences

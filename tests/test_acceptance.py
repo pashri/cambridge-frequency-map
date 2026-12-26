@@ -34,16 +34,18 @@ SOURCE_FILES: Final[tuple[str, ...]] = (
     'buses/2026-12-23.zip',
     'naptan/2026-12-23.csv',
 )
-MOST_TIGHT: Final[dict[str, int]] = {'main': 9, 'centre': 2, 'hospital': 2}
+MOST_TIGHT: Final[dict[str, int]] = {
+    'main': 9, 'centre': 2, 'station': 2, 'hospital': 2,
+}
 LEAST_NAMED: Final[dict[str, tuple[int, int]]] = {  # lines of
     # the names of places, and names of streets
-    'map': (48, 133), 'centre': (1, 15), 'hospital': (2, 15),
+    'map': (48, 133), 'centre': (1, 15), 'station': (1, 6), 'hospital': (1, 9),
 }
 MOST_COVERED: Final[dict[str, float]] = {  # share of the lines under tags
-    'map': 0.1, 'centre': 0.22, 'hospital': 0.12,
+    'map': 0.1, 'centre': 0.22, 'station': 0.16, 'hospital': 0.12,
 }
 MOST_HIDDEN: Final[dict[str, int]] = {  # stops with every dot under a tag
-    'map': 1, 'centre': 0, 'hospital': 0,
+    'map': 1, 'centre': 0, 'station': 0, 'hospital': 0,
 }
 SVG: Final[str] = '{http://www.w3.org/2000/svg}'
 NEAR: Final[float] = 0.6  # mm between lines that count as one
@@ -632,7 +634,7 @@ def test_acceptance_drawings(
     out = _built.parent / 'out'
     texts = {
         name: (out / f'{name}.svg').read_text(encoding='utf-8')
-        for name in ('map', 'centre', 'hospital')
+        for name in ('map', 'centre', 'station', 'hospital')
     }
     network = load_network(folder=_built)
     counts = pd.read_parquet(_built / 'counts.parquet')
@@ -649,11 +651,15 @@ def test_acceptance_drawings(
     }
     assert wanted <= drawn
     assert {name: breaks(text=text) for name, text in texts.items()} == {
-        'map': {}, 'centre': {}, 'hospital': {},
+        'map': {}, 'centre': {}, 'station': {}, 'hospital': {},
     }
     for name, text in texts.items():
         check_lettering(name=name, text=text)
     warnings = [record.getMessage() for record in caplog.records]
+    assert not [
+        text for text in warnings if text.startswith('poster')
+    ]
+    assert 'every 15 min with U2' in (out / 'poster.svg').read_text('utf-8')
     for name, most in MOST_TIGHT.items():
         tight = [
             text

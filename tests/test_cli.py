@@ -32,7 +32,7 @@ CONFIG_FILES: Final[tuple[str, ...]] = (
 
 
 def other_warnings(*, caplog: pytest.LogCaptureFixture) -> list[str]:
-    """List the warnings but those about names and the edge of the map.
+    """List the warnings but those about names and the words round the map.
 
     Parameters
     ----------
@@ -47,7 +47,10 @@ def other_warnings(*, caplog: pytest.LogCaptureFixture) -> list[str]:
     return [
         warning
         for warning in warnings_in(caplog=caplog)
-        if 'no room to name' not in warning and 'edge.toml' not in warning
+        if not any(
+            words in warning
+            for words in ('no room to name', 'edge.toml', 'poster.toml')
+        )
     ]
 
 
@@ -383,14 +386,15 @@ def counted_store(fitted_store: list[str]) -> list[str]:
     return fitted_store
 
 
-def test_draw_writes_three_files(
+def test_draw_writes_every_file(
     tmp_path: Path, counted_store: list[str],
 ) -> None:
     """The map has every route that is on a street, and has two insets."""
     assert main([*counted_store, 'draw']) == 0
     out = tmp_path / 'out'
     assert {path.name for path in out.glob('*.svg')} == {
-        'map.svg', 'centre.svg', 'hospital.svg', 'network.svg',
+        'map.svg', 'centre.svg', 'station.svg', 'hospital.svg',
+        'network.svg', 'poster.svg',
     }
     counts = pd.read_parquet(tmp_path / 'build' / 'counts.parquet')
     patterns = pd.read_parquet(tmp_path / 'build' / 'patterns.parquet')
@@ -558,7 +562,8 @@ def test_build_runs_every_stage(
         'streets.json', 'timetable.json', 'paths.json',
     }
     assert {
-        'map.svg', 'centre.svg', 'hospital.svg', 'network.svg',
+        'map.svg', 'centre.svg', 'station.svg', 'hospital.svg',
+        'network.svg', 'poster.svg',
         'proof/index.html', 'proof/WHIP-U1-1.svg',
     } <= set(files_in(folder=tmp_path / 'out'))
     checks = pd.read_parquet(tmp_path / 'build' / 'checks.parquet')
@@ -598,7 +603,8 @@ def test_trains_only_in_the_private_folder(
     after = files_in(folder=tmp_path / 'out')
     private = {name for name in after if name.startswith('private/')}
     assert private == {
-        'private/map.svg', 'private/centre.svg', 'private/hospital.svg',
+        'private/map.svg', 'private/centre.svg', 'private/station.svg',
+        'private/hospital.svg',
     }
     assert {
         name: text for name, text in after.items() if name not in private
