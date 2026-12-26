@@ -577,6 +577,51 @@ def test_build_twice_same_output(
     assert files_in(folder=tmp_path) == first
 
 
+def test_trains_only_in_the_private_folder(
+    tmp_path: Path, small_store: list[str], make_feed: Callable[..., Path],
+) -> None:
+    """The drawings with trains are apart, and the others do not change."""
+    assert main([*small_store, 'build']) == 0
+    public = files_in(folder=tmp_path / 'out')
+    feed = make_feed(
+        stops='stop_id,stop_code,stop_name\na,CBG,Cambridge\nb,ELY,Elm\n',
+        routes='route_id,agency_id,route_type\nR,X,2\n',
+        trips='trip_id,route_id,service_id\n1,R,s\n',
+        stop_times='trip_id,departure_time,stop_id,stop_sequence\n'
+        '1,11:00:00,a,1\n1,12:00:00,b,2\n',
+        calendar='service_id,monday,tuesday,wednesday,thursday,friday,'
+        'saturday,sunday,start_date,end_date\n'
+        's,1,1,1,1,1,1,1,20260101,20271231\n',
+        calendar_dates=None,
+    )
+    assert main([*small_store, 'trains', str(feed)]) == 0
+    after = files_in(folder=tmp_path / 'out')
+    private = {name for name in after if name.startswith('private/')}
+    assert private == {
+        'private/map.svg', 'private/centre.svg', 'private/hospital.svg',
+    }
+    assert {
+        name: text for name, text in after.items() if name not in private
+    } == public
+    assert not any(b'id="trains"' in text for text in public.values())
+    assert all(b'id="trains"' in after[name] for name in private)
+
+
+def test_trains_timetable_is_no_good(
+    tmp_path: Path,
+    small_store: list[str],
+    make_feed: Callable[..., Path],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """No timetable, or one of another week, is an error."""
+    assert main([*small_store, 'build']) == 0
+    assert main([*small_store, 'trains', str(tmp_path / 'none.zip')]) == 1
+    assert 'is not a file' in caplog.text
+    assert main([*small_store, 'trains', str(make_feed())]) == 1
+    assert 'trains: none in the week of' in caplog.text
+    assert not (tmp_path / 'out' / 'private').exists()
+
+
 def test_build_named_week(tmp_path: Path, small_store: list[str]) -> None:
     """Any day names the week that is built."""
     assert main([*small_store, 'build', '--week', '2027-01-20']) == 0

@@ -2,11 +2,12 @@
 import argparse
 import json
 import logging
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Final
+from xml.etree.ElementTree import Element
 
 import geopandas as gpd
 import pandas as pd
@@ -16,11 +17,12 @@ from cfm.config import ConfigError
 from cfm.corrections import SharedRoute, load_corrections
 from cfm.counts import route_keys, tag_routes
 from cfm.counts_stage import run_counts
+from cfm.cover import Cover
 from cfm.drawing import TableError, load_drawable, write_svg
 from cfm.exits import load_places
 from cfm.gtfs import feed_version
 from cfm.label_settings import load_labels
-from cfm.lettering import LabelInputs, letter_view
+from cfm.lettering import LabelInputs, Lettering, letter_view
 from cfm.linework import draw_map
 from cfm.network import chains_from, load_network
 from cfm.network_stage import run_network
@@ -36,7 +38,7 @@ from cfm.paths import (
     unused_overrides,
 )
 from cfm.patterns import build_patterns
-from cfm.plan import LayoutTables, plan_view, views
+from cfm.plan import LayoutTables, View, plan_view, views
 from cfm.proof import write_proof
 from cfm.railway import track_lines
 from cfm.records import recording
@@ -44,12 +46,21 @@ from cfm.relations import Check, check_path, read_relations, run_edges
 from cfm.settings import Settings, load_settings
 from cfm.sheet import grown
 from cfm.signs import make_signs, sign_problems
-from cfm.sources import SourceError, SourceName, adopt, fetch, latest
+from cfm.sources import (
+    SourceError,
+    SourceName,
+    adopt,
+    fetch,
+    gtfs_problems,
+    latest,
+)
 from cfm.stages import input_problems, stage_record
+from cfm.station_notes import draw_notes, main_rows, note_rows, place_notes
 from cfm.street_names import street_names
 from cfm.streets import build_streets, load_graph
 from cfm.times import build_times
 from cfm.timetable import Timetable, load_shapes, load_timetable
+from cfm.trains import count_trains, load_train_names
 from cfm.week import (
     WeekError,
     covers_week,
@@ -106,7 +117,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         level=logging.INFO, format='%(levelname)s: %(message)s',
     )
     args = _parser().parse_args(argv)
-    store = args.data / 'sources'
     try:
         problems = input_problems(
             command=args.command,
@@ -118,16 +128,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         if problems:
             return 1
         match args.command:
-            case 'fetch':
-                return _fetch(
-                    store=store, names=args.names or list(SourceName),
-                )
-            case 'adopt':
-                return _adopt(
-                    store=store,
-                    name=args.name,
-                    path=args.path,
-                    day=args.date,
+            case 'fetch' | 'adopt':
+                return _store(args=args)
+            case 'trains':
+                return _trains(
+                    data=args.data, config=args.config, feed=args.feed,
                 )
             case 'timetable':
                 _timetable(
@@ -148,6 +153,27 @@ def main(argv: Sequence[str] | None = None) -> int:
         logger.error('%s', error)
         return 1
     return 0
+
+
+def _store(*, args: argparse.Namespace) -> int:
+    """Run a command that stores sources.
+
+    Parameters
+    ----------
+    args : argparse.Namespace
+        Its arguments.
+
+    Returns
+    -------
+    int
+        The exit code.
+    """
+    store = args.data / 'sources'
+    if args.command == 'fetch':
+        return _fetch(store=store, names=args.names or list(SourceName))
+    return _adopt(
+        store=store, name=args.name, path=args.path, day=args.date,
+    )
 
 
 def _run_stage(*, name: str, data: Path, config: Path) -> None:
@@ -230,6 +256,12 @@ def _parser() -> argparse.ArgumentParser:
         'counts', help='class every route by street from its midday buses',
     )
     commands.add_parser('draw', help='draw the map and its insets')
+    training = commands.add_parser(
+        'trains',
+        help='draw them with the trains an hour at each station, in a '
+        'private folder',
+    )
+    training.add_argument('feed', type=Path, help='rail timetable, GTFS zip')
     commands.add_parser(
         'proof', help='write a page to check guessed and disputed routes',
     )
@@ -644,6 +676,107 @@ def _draw(*, data: Path, config: Path) -> None:
     config : Path
         Folder of the map's settings and the corrections.
     """
+    for drawing in _drawings(data=data, config=config):
+        path = data / 'out' / DRAWINGS[drawing.view.name]
+        write_svg(root=drawing.root, path=path)
+        logger.info('draw: wrote %s', path)
+
+
+def _trains(*, data: Path, config: Path, feed: Path) -> int:
+    """Draw the map and its insets with the trains an hour at each station.
+
+    Parameters
+    ----------
+    data : Path
+        Folder with the tables in its ``build`` folder. The drawings go in
+        the ``private`` folder of its ``out`` folder.
+    config : Path
+        Folder of the map's settings and the corrections.
+    feed : Path
+        The rail timetable.
+
+    Returns
+    -------
+    int
+        1 when the timetable cannot be used, and 0 otherwise.
+    """
+    problems = (
+        gtfs_problems(path=feed) if feed.is_file()
+        else [f'{feed} is not a file']
+    )
+    if problems:
+        logger.error('trains: %s', ', '.join(problems))
+        return 1
+    names = load_train_names(path=config / 'trains.toml')
+    week = json.loads((data / 'build' / 'week.json').read_text('utf-8'))
+    trains = count_trains(
+        feed=feed,
+        monday=date.fromisoformat(week['monday']),
+        band=load_settings(path=config / 'map.toml').lines.band,
+        codes=list(names.stations.values()),
+    )
+    if trains.empty:
+        logger.error('trains: none in the week of %s', week['monday'])
+        return 1
+    rows = {
+        station: note_rows(trains=trains, code=code, ends=names.ends)
+        for station, code in names.stations.items()
+    }
+    insets = load_settings(path=config / 'map.toml').insets
+    on_main = main_rows(
+        rows=rows,
+        places=gpd.read_parquet(data / 'build' / 'places.parquet'),
+        insets=(insets.centre, insets.hospital),
+    )
+    for drawing in _drawings(data=data, config=config):
+        draw_notes(parent=drawing.root, notes=place_notes(
+            sheet=drawing.view.sheet, cover=drawing.cover,
+            lettering=drawing.lettering,
+            rows=on_main if drawing.view.name == 'main' else rows,
+        ))
+        path = data / 'out' / 'private' / DRAWINGS[drawing.view.name]
+        write_svg(root=drawing.root, path=path)
+        logger.info('trains: wrote %s', path)
+    return 0
+
+
+@dataclass(frozen=True, kw_only=True)
+class Drawing:
+    """A drawing that is not written yet.
+
+    Attributes
+    ----------
+    view : View
+        What it shows.
+    root : Element
+        The root of its SVG.
+    lettering : Lettering
+        What is over its lines.
+    cover : Cover
+        What a label would hide.
+    """
+
+    view: View
+    root: Element
+    lettering: Lettering
+    cover: Cover
+
+
+def _drawings(*, data: Path, config: Path) -> Iterator[Drawing]:
+    """Make the map and its insets, and log their problems.
+
+    Parameters
+    ----------
+    data : Path
+        Folder with the tables in its ``build`` folder.
+    config : Path
+        Folder of the map's settings and the corrections.
+
+    Yields
+    ------
+    Drawing
+        Each drawing.
+    """
     corrections = load_corrections(path=config / 'layout.toml')
     inputs = _label_inputs(
         data=data, config=config, shared=corrections.shared,
@@ -665,7 +798,6 @@ def _draw(*, data: Path, config: Path) -> None:
         )
         for problem in problems + unplaced:
             logger.warning('%s', problem)
-        path = data / 'out' / DRAWINGS[view.name]
         root = draw_map(
             sheet=view.sheet,
             tables=inputs.tables,
@@ -674,8 +806,10 @@ def _draw(*, data: Path, config: Path) -> None:
             lettering=lettering,
             railway=inputs.railway,
         )
-        write_svg(root=root, path=path)
-        logger.info('draw: wrote %s', path)
+        yield Drawing(view=view, root=root, lettering=lettering, cover=Cover(
+            sheet=view.sheet, cloth=cloth, marks=lettering.marks,
+            railway=inputs.railway,
+        ))
 
 
 def _label_inputs(

@@ -1,0 +1,15 @@
+# The notes with the trains an hour under each station
+
+[stations] # by name on the map: code in the rail timetable
+"Waterbeach" = "WBC"
+"Cambridge North" = "CMB"
+"Cambridge" = "CBG"
+"Cambridge South" = "CMS"
+"Shelford" = "SED"
+
+[ends] # how the note writes a last station
+"Birmingham New Street" = "Peterborough & Birmingham"
+"Brighton" = "London St Pancras & Brighton"
+"Kings Lynn" = "King's Lynn"
+"London Kings Cross" = "London King's Cross"
+"London Liverpool Street" = "London Liverpool St"

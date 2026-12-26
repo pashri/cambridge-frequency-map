@@ -83,6 +83,7 @@ INPUTS: Final[Mapping[str, tuple[str, ...]]] = {  # commands to run before
     'network': ('base', 'streets', 'timetable', 'paths'),
     'counts': ('base', 'streets', 'timetable', 'paths', 'network'),
     'draw': tuple(STAGES),
+    'trains': tuple(STAGES),
     'proof': ('base', 'streets', 'timetable', 'paths'),
 }
 
