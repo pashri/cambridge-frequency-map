@@ -57,6 +57,8 @@ def run_draw(*, data: Path, config: Path) -> None:
     """
     inputs, corrections = _drawing_inputs(data=data, config=config)
     out = data / 'out'
+    for old in (out / POSTER, (out / POSTER).with_suffix('.pdf')):
+        old.unlink(missing_ok=True)
     drawings = {}
     for drawing in _drawings(inputs=inputs, corrections=corrections):
         path = out / DRAWINGS[drawing.view.name]

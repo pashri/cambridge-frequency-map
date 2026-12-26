@@ -2,9 +2,10 @@
 import pandas as pd
 import shapely
 
+from cfm.counts import COACH_ROUTE
 from cfm.frequency import RANK, Frequency
 from cfm.lettering import LabelInputs
-from cfm.often import list_calls, route_words
+from cfm.often import list_calls, list_through, route_words, through_problems
 from cfm.poster import PosterParts
 from cfm.poster_settings import PosterSettings
 from cfm.route_list import TagStyle, list_routes
@@ -38,7 +39,15 @@ def poster_parts(
     kinds = layout.counts.groupby('route')['kind'].agg(
         lambda found: min(map(Frequency, found), key=RANK.__getitem__),
     )
+    own = list_through(
+        patterns=inputs.tables.patterns,
+        times=times,
+        names=dict(zip(stops['stop_id'], stops['name'], strict=True)),
+        routes=layout.tagged,
+        between=words.between,
+    )
     often = route_words(
+        own=own,
         calls=list_calls(
             patterns=inputs.tables.patterns,
             times=times,
@@ -49,15 +58,15 @@ def poster_parts(
             routes=layout.tagged,
         ),
         band=lines.band,
-        thresholds=lines.thresholds,
         lines=drawn,
     )
+    shown = [
+        route
+        for route in dict.fromkeys(drawn)
+        if drawn[route] in kinds.index and route != COACH_ROUTE
+    ]
     entries, problems = list_routes(
-        words={
-            route: text
-            for route, text in often.items()
-            if drawn[route] in kinds.index
-        },
+        words={route: often.get(route, '') for route in shown},
         kinds={
             route: kinds[line]
             for route, line in drawn.items()
@@ -73,4 +82,6 @@ def poster_parts(
         ),
         labels=inputs.labels,
         week=inputs.tables.week,
-    ), problems
+    ), problems + through_problems(
+        routes=shown, found=set(often), between=words.between,
+    )

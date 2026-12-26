@@ -1,6 +1,7 @@
 """The heading, the key, the scales and the credits of the poster."""
+import re
 from collections.abc import Callable, Sequence
-from datetime import date, datetime
+from datetime import date
 from typing import Final
 from xml.etree.ElementTree import Element
 
@@ -30,14 +31,16 @@ CREDIT_TEXT: Final[float] = 2.3  # mm, size of the type
 CREDIT_STEP: Final[float] = 3.3  # mm from one line to the next
 CREDITS: Final[tuple[str, ...]] = (
     'Map data © OpenStreetMap contributors, available under the Open '
-    'Database License: openstreetmap.org/copyright. Extract of {extract}. '
+    'Database License: openstreetmap.org/copyright. {extract}'
     "Inspired by Jarrett Walker's map of public transport in Cambridgeshire "
     'and Peterborough.',
-    'Bus times from the Bus Open Data Service, file created {feed}; the '
+    'Bus times from the Bus Open Data Service{feed}; the '
     'Secretary of State cannot warrant their accuracy or quality. Contains '
     'public sector information licensed under the Open Government Licence '
     'v3.0.',
 )
+
+DAY: Final[re.Pattern[str]] = re.compile(r'(\d{4})-?(\d{2})-?(\d{2})')
 
 type Drawer = Callable[[Element, float, float], None]  # draws a sample from
 # its left, at its middle
@@ -394,6 +397,28 @@ def _distance(metres: int) -> str:
     return f'{metres} m' if metres % 1000 else f'{metres // 1000} km'
 
 
+def _day_in(*, text: str) -> date | None:
+    """Read the date that a version starts with.
+
+    Parameters
+    ----------
+    text : str
+        The version.
+
+    Returns
+    -------
+    date | None
+        The date, or None when it starts with something else.
+    """
+    match = DAY.match(text)
+    if match is None:
+        return None
+    try:
+        return date(*map(int, match.groups()))
+    except ValueError:
+        return None
+
+
 def draw_credits(
     *, parent: Element, week: Week, at: tuple[float, float],
 ) -> None:
@@ -410,13 +435,16 @@ def draw_credits(
     """
     left, top = at
     group = add(parent, 'g', id='credits', fill=PALE, font_size=CREDIT_TEXT)
-    extract = datetime.fromisoformat(week['extract_time']).date()
-    feed = datetime.strptime(week['feed_version'][:8], '%Y%m%d').date()
+    extract = _day_in(text=week['extract_time'])
+    feed = _day_in(text=week['feed_version'])
     for number, words in enumerate(CREDITS):
         add(
             group, 'text',
             words.format(
-                extract=written(day=extract), feed=written(day=feed),
+                extract=(
+                    f'Extract of {written(day=extract)}. ' if extract else ''
+                ),
+                feed=f', file created {written(day=feed)}' if feed else '',
             ),
             x=left, y=top + number * CREDIT_STEP,
         )

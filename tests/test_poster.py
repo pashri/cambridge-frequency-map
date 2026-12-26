@@ -10,6 +10,7 @@ import pytest
 from cfm.drawing import CREDIT, Week
 from cfm.elements import add
 from cfm.frequency import Frequency
+from cfm.furniture import draw_credits
 from cfm.label_settings import LabelSettings, load_labels
 from cfm.poster import INSETS, PosterParts, draw_poster
 from cfm.poster_settings import PosterSettings, load_poster
@@ -89,7 +90,7 @@ def _poster(map_settings: Settings) -> tuple[Element, list[str]]:
         parts=PosterParts(
             words=PosterSettings(
                 title='A map', subtitle='Of buses',
-                captions={'centre': 'Middle'}, ends={},
+                captions={'centre': 'Middle'}, ends={}, between={},
             ),
             entries=ENTRIES,
             style=TagStyle(
@@ -143,6 +144,24 @@ def test_draw_poster_words(poster: tuple[Element, list[str]]) -> None:
     assert {'Map, 1:25,000', '1 km', 'Insets, 1:10,000', '500 m'} <= set(
         words,
     )
+
+
+@pytest.mark.parametrize(
+    ('version', 'words'),
+    [
+        ('20270203_053954', 'Service, file created 3 February 2027; the'),
+        ('2027-02-03', 'Service, file created 3 February 2027; the'),
+        ('v12', 'Service; the'), ('', 'Service; the'),
+    ],
+)
+def test_draw_credits_dates(version: str, words: str) -> None:
+    """A date that the data does not have is left out."""
+    root = Element('svg')
+    draw_credits(parent=root, at=(0, 0), week={
+        'monday': '2027-02-08', 'feed_version': version, 'extract_time': '',
+    })
+    text = ' '.join(line.text or '' for line in root.iter('text'))
+    assert words in text and 'Extract of' not in text
 
 
 def test_draw_poster_key(
@@ -227,6 +246,7 @@ def test_load_poster_of_the_map() -> None:
         ('title = "Map"', 'title = 1', 'title is not a text'),
         ('title = "Map"', 'title = "Map"\nnote = "x"', 'unknown note'),
         ('"A:1" = "Oak"', '"A:1" = ""', 'ends is not a table of texts'),
+        ('["Oak", "Elm"]', '["Oak"]', 'between is not a table of pairs'),
     ],
 )
 def test_load_poster_wrong(
@@ -235,7 +255,7 @@ def test_load_poster_wrong(
     """Each mistake is named."""
     text = (
         'title = "Map"\nsubtitle = "Buses"\n[captions]\ncentre = "Middle"\n'
-        '[ends]\n"A:1" = "Oak"\n'
+        '[ends]\n"A:1" = "Oak"\n[between]\n"A:1" = ["Oak", "Elm"]\n'
     )
     assert load_poster(path=write(text)).title == 'Map'
     with pytest.raises(SettingsError, match=problem):

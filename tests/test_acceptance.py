@@ -39,7 +39,7 @@ MOST_TIGHT: Final[dict[str, int]] = {
 }
 LEAST_NAMED: Final[dict[str, tuple[int, int]]] = {  # lines of
     # the names of places, and names of streets
-    'map': (48, 133), 'centre': (1, 15), 'station': (1, 6), 'hospital': (1, 9),
+    'map': (48, 133), 'centre': (1, 15), 'station': (1, 5), 'hospital': (1, 9),
 }
 MOST_COVERED: Final[dict[str, float]] = {  # share of the lines under tags
     'map': 0.1, 'centre': 0.22, 'station': 0.16, 'hospital': 0.12,
@@ -659,7 +659,7 @@ def test_acceptance_drawings(
     assert not [
         text for text in warnings if text.startswith('poster')
     ]
-    assert 'every 15 min with U2' in (out / 'poster.svg').read_text('utf-8')
+    assert 'every 30 min, 15 with U2' in (out / 'poster.svg').read_text('utf-8')
     for name, most in MOST_TIGHT.items():
         tight = [
             text

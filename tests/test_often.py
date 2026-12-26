@@ -6,11 +6,16 @@ import pandas as pd
 import pytest
 
 from cfm.gtfs import WEEKDAY_COLUMNS
-from cfm.often import list_calls, often, route_words
+from cfm.often import (
+    list_calls,
+    list_through,
+    often,
+    route_words,
+    through_problems,
+)
 
 DAYS: Final[tuple[str, ...]] = WEEKDAY_COLUMNS[:5]
 BAND: Final[tuple[float, float]] = (10, 15)
-THRESHOLDS: Final[tuple[float, float, float]] = (4, 2, 1)
 
 
 def calls_of(
@@ -47,14 +52,17 @@ def calls_of(
     [
         (range(0, 300, 10), 'every 10 min'),
         (range(5, 300, 12), 'every 12 min'),
-        ([0, 14, 30, 44, 60, 74, 90, 104, 120, 134, 150], 'every 15 min'),
+        ([30 * (n // 2) + 14 * (n % 2) for n in range(20)], 'every 15 min'),
         (range(0, 300, 60), 'every hour'),
         ([0, 57, 117, 177, 237, 297], 'every hour'),
-        ([0, 65, 135, 201, 269], 'every 67 min'),
+        ([0, 65, 135, 201, 269], 'every 65–70 min'),
         ([0, 40, 80, 150, 220, 290], 'every 40–70 min'),
         ([4 * (n % 2) + 24 * (n // 2) for n in range(25)],
          '5 an hour, uneven'),
         ([0, 8, 40, 48, *range(68, 300, 20)], 'every 20 min'),
+        ([*range(0, 80, 15), *range(195, 300, 15)], 'every 15–120 min'),
+        (range(0, 121, 15), 'every 15–180 min'),
+        (range(0, 121, 20), 'every 20–180 min'),
         ([0, 90, 180, 240], '4 a day'),
         ([30], '1 a day'),
         ([-120, 30], '2 a day'),
@@ -88,19 +96,22 @@ def test_often_days_differ() -> None:
     assert often(calls=calls, band=BAND) == '3–4 a day'
 
 
-def test_often_busiest_stop_and_direction() -> None:
-    """Only the busiest stop in its busier direction counts."""
+def test_often_worse_direction() -> None:
+    """The direction with the longer wait counts, and both a day."""
     calls = pd.concat([
         calls_of(*range(0, 300, 30)),
         calls_of(*range(5, 300, 60)).assign(direction='1'),
-        calls_of(*range(5, 300, 60)).assign(stop_id='T'),
     ])
-    assert often(calls=calls, band=BAND) == 'every 30 min'
+    assert often(calls=calls, band=BAND) == 'every hour'
+    calls = pd.concat([
+        calls_of(0, 100, 200, 250), calls_of(0, 90).assign(direction='1'),
+    ])
+    assert often(calls=calls, band=BAND) == '2–4 a day'
 
 
 def test_route_words_shared_line() -> None:
-    """Routes that make a better line together are worded together."""
-    calls = pd.concat([
+    """Routes that make a better line together say so."""
+    own = pd.concat([
         calls_of(*range(0, 300, 30), route='A:U1'),
         calls_of(*range(15, 300, 30), route='A:U2'),
         calls_of(*range(0, 300, 60), route='A:13A'),
@@ -108,14 +119,15 @@ def test_route_words_shared_line() -> None:
         calls_of(*range(0, 300, 20), route='A:4'),
     ])
     assert route_words(
-        calls=calls, band=BAND, thresholds=THRESHOLDS,
+        own=own, calls=own, band=BAND,
         lines={
             'A:U1': 'A:U1', 'A:U2': 'A:U1', 'A:13A': 'A:13A',
             'A:13': 'A:13A', 'A:4': 'A:4',
         },
     ) == {
-        'A:U1': 'every 15 min with U2', 'A:U2': 'every 15 min with U1',
-        'A:13A': 'every hour', 'A:13': 'every 30–60 min with 13A',
+        'A:U1': 'every 30 min, 15 with U2',
+        'A:U2': 'every 30 min, 15 with U1',
+        'A:13A': 'every hour', 'A:13': '2 a day',
         'A:4': 'every 20 min',
     }
 
@@ -140,4 +152,37 @@ def test_list_calls() -> None:
     )
     assert calls[['route', 'stop_id', 'time']].values.tolist() == [
         ['A:1', 'S', 1], ['A:1', 'S', 11], ['A:1', 'T', 12],
+    ]
+
+
+def test_list_through() -> None:
+    """Only the buses that run from one place to the other are there."""
+    patterns = pd.DataFrame({
+        'pattern_id': ['P', 'Q', 'R'],
+        'stops': [['S', 'M', 'T'], ['T', 'S'], ['S', 'M']],
+    })
+    times = pd.DataFrame({
+        'pattern_id': ['P', 'Q', 'R'],
+        'times': [[1., 2., 3.], [11., 12.], [21., 22.]],
+        **dict.fromkeys(WEEKDAY_COLUMNS, True),
+    })
+    routes = dict.fromkeys('PQR', 'A:1')
+    names = {'S': 'Oak', 'M': 'Ash', 'T': 'Elm'}
+    calls = list_through(
+        patterns=patterns, times=times, names=names, routes=routes,
+        between={'A:1': ('Oak', 'Elm'), 'A:9': ('Oak', 'Elm')},
+    )
+    assert calls[['route', 'direction', 'stop_id', 'time']].values.tolist() == [
+        ['A:1', '0', 'Oak', 1], ['A:1', '1', 'Elm', 11],
+    ]
+
+
+def test_through_problems() -> None:
+    """A route without a pair of places, or without buses there, is named."""
+    assert through_problems(
+        routes=['A:1', 'A:2', 'A:3'], found={'A:1'},
+        between={'A:1': ('Oak', 'Elm'), 'A:2': ('Oak', 'Fir')},
+    ) == [
+        'poster.toml: no A:2 runs between Oak and Fir',
+        'poster.toml has no stops for A:3',
     ]

@@ -167,9 +167,13 @@ Then run `uv run cfm draw`.
 
 ### Change the words of the poster
 
-`config/poster.toml` has the title, the captions of the insets, and `[ends]`:
-where each route starts and ends, by operator's code and number. How often a
-route runs is worked out from the timetable.
+`config/poster.toml` has the title and the captions of the insets, and two
+things for each route, by operator's code and number:
+
+- `[ends]` says where it starts and ends, in words.
+- `[between]` has the name of a stop at each of these ends, as in the
+  timetable. How often the route runs is worked out from the buses that go from
+  one to the other, so choose stops that all of them serve.
 
 Then run `uv run cfm draw`.
 
@@ -408,8 +412,9 @@ and northing:
   apart with one name are told apart by an easting and a northing.
 - a name with a letter whose width is a guess. Check that it fits.
 - a route of `rounded` that is not in the timetable. Correct or remove it.
-- a route without ends in `poster.toml`, and ends there for a route that is not
-  on the map. Correct the file.
+- a route without ends or stops in `poster.toml`, ends there for a route that is
+  not on the map, and a pair of stops that no bus runs between. Correct the
+  file.
 - a route that leaves the map and has no place in `edge.toml`, and a place there
   whose route does not leave. Correct the file.
 - routes of two operators with the same tag. Add one of them to `rounded`.
