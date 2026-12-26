@@ -186,8 +186,8 @@ def test_load_settings_array_of_tables(tmp_path: Path) -> None:
             'insets.centre is not [west, south, east, north]',
         ),
         (
-            'hospital = [545200, 254500, 547000, 257500]',
-            'hospital = [547000, 254500, 545200, 257500]',
+            'hospital = [545200, 254500, 547000, 256100]',
+            'hospital = [547000, 254500, 545200, 256100]',
             'insets.hospital is not [west, south, east, north]',
         ),
     ],

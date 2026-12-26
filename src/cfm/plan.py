@@ -40,7 +40,7 @@ class View:
     Attributes
     ----------
     name : str
-        ``main``, ``centre`` or ``hospital``.
+        ``main``, ``centre``, ``station`` or ``hospital``.
     sheet : Sheet
         Its paper.
     own : bool
@@ -89,7 +89,7 @@ def views(*, settings: Settings) -> tuple[View, ...]:
     Returns
     -------
     tuple[View, ...]
-        The main map, the city centre and the hospital.
+        The main map, the city centre, the station and the hospital.
     """
     insets = settings.insets
     return (
@@ -101,7 +101,8 @@ def views(*, settings: Settings) -> tuple[View, ...]:
                 own=True,
             )
             for name, extent in (
-                ('centre', insets.centre), ('hospital', insets.hospital),
+                ('centre', insets.centre), ('station', insets.station),
+                ('hospital', insets.hospital),
             )
         ),
     )

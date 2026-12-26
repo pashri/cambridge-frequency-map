@@ -252,12 +252,16 @@ class InsetSettings:
         Ground distance over paper distance.
     centre : Box
         Ground of the city centre inset, in metres (EPSG:27700).
+    station : Box
+        Ground of the inset of the station and Hills Road, in metres
+        (EPSG:27700).
     hospital : Box
         Ground of the hospital inset, in metres (EPSG:27700).
     """
 
     scale: int
     centre: Box
+    station: Box
     hospital: Box
 
 
@@ -571,7 +575,7 @@ def _inset_problems(*, insets: Mapping[str, Any]) -> list[str]:
     scale = insets['scale']
     problems = [
         f'insets.{name} is not [west, south, east, north]'
-        for name in ('centre', 'hospital')
+        for name in ('centre', 'station', 'hospital')
         if not _is_box(value=insets[name])
     ]
     whole = isinstance(scale, int) and not isinstance(scale, bool)

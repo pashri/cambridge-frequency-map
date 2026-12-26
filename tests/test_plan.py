@@ -113,12 +113,17 @@ def _one_street(make_network: Callable[..., Network]) -> LayoutTables:
 
 
 def test_views(by_name: dict[str, View]) -> None:
-    """There are three drawings, and the insets have the size they ask."""
-    assert list(by_name) == ['main', 'centre', 'hospital']
-    assert [view.own for view in by_name.values()] == [False, True, True]
+    """There are four drawings, and the insets have the size they ask."""
+    assert list(by_name) == [
+        'main', 'centre', 'station', 'hospital',
+    ]
+    assert [view.own for view in by_name.values()] == [
+        False, True, True, True,
+    ]
     assert by_name['main'].sheet.frame == (27, 27, 567, 599)
     assert by_name['centre'].sheet.frame == (0, 0, 140, 160)
-    assert by_name['hospital'].sheet.frame == (0, 0, 180, 300)
+    assert by_name['station'].sheet.frame == (0, 0, 90, 160)
+    assert by_name['hospital'].sheet.frame == (0, 0, 180, 160)
     assert by_name['centre'].sheet.scale == 10000
 
 
@@ -271,7 +276,10 @@ def test_plan_view_boxes_of_the_view(
     }
     assert {name: list(cloth.labels.values()) for name, (cloth, _) in (
         drawn.items()
-    )} == {'main': [], 'centre': [], 'hospital': [('Bus', 'Stands')]}
+    )} == {
+        'main': [], 'centre': [], 'station': [],
+        'hospital': [('Bus', 'Stands')],
+    }
     assert drawn['main'][1] == []
     problem, = drawn['hospital'][1]
     assert problem.startswith('hospital: box "Stands"')
@@ -450,10 +458,10 @@ WIDE: Final[Ribbon] = ribbon(
 @pytest.mark.parametrize(
     ('thin', 'boxes', 'found'),
     [
-        (ribbon((45, 50.5), (65, 50.5), streets=(2, 2)), {}, [256995]),
+        (ribbon((45, 50.5), (65, 50.5), streets=(2, 2)), {}, [255595]),
         (ribbon((45, 51.2), (65, 51.2), streets=(2, 2)), {}, []),
         (ribbon((55, 45), (56, 55), streets=(2, 2)), {}, []),
-        (ribbon((45, 49), (65, 51), streets=(2, 2)), {}, [257000]),
+        (ribbon((45, 49), (65, 51), streets=(2, 2)), {}, [255600]),
         (ribbon((60, 50), (52, 50.5), streets=(1, 2), route='A'), {}, []),
         (
             ribbon((45, 50.5), (65, 50.5), streets=(2, 2)),

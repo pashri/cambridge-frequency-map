@@ -10,7 +10,9 @@ from shapely import Point
 from cfm.config import ConfigError, read_toml
 from cfm.overrides import are_points, are_tables
 
-VIEWS: Final[tuple[str, ...]] = ('main', 'centre', 'hospital')
+VIEWS: Final[tuple[str, ...]] = (
+    'main', 'centre', 'station', 'hospital',
+)
 WANTED: Final[dict[str, str]] = {  # what each key holds
     'name': 'text',
     'label': 'a list of text',

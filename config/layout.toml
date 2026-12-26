@@ -42,7 +42,7 @@ views = ["main", "centre"]
 name = "Station Place"
 label = ["Station", "Place"]
 points = [[546043, 257067], [546069, 257053], [545945, 257049], [546034, 256955]]
-views = ["main", "hospital"]
+views = ["main", "station"]
 
 [[by_class]]
 name = "Around Drummer Street"

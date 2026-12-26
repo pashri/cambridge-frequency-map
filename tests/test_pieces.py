@@ -287,7 +287,8 @@ def test_find_pieces_line_that_crosses_itself() -> None:
     ('name', 'away', 'dropped'),
     [
         ('main', 5, True), ('main', 7, False),
-        ('hospital', 7, True), ('hospital', 9, False), ('centre', 90, True),
+        ('hospital', 7, True), ('hospital', 9, False),
+        ('station', 7, True), ('station', 9, False), ('centre', 90, True),
     ],
 )
 def test_find_pieces_odd_trips(

@@ -25,10 +25,10 @@ ONE_TAG: Final[float] = 24  # mm; a shorter piece has one tag, in its middle
 BOX_GAP: Final[float] = 0.2  # mm between a box and the pieces beside it
 AT_FRAME: Final[float] = 0.05  # mm from the frame
 AT_BOX: Final[float] = 0.4  # mm from a box
-BETTER: Final[Mapping[str, float]] = {  # mm within which a route's better
-    'main': 6, 'hospital': 8,  # line speaks for its odd trips; anywhere in
-    # the other drawings
-}
+BETTER: Final[Mapping[str, float]] = {
+    'main': 6, 'station': 8, 'hospital': 8,
+}  # mm within which a route's better line speaks for its odd trips; anywhere
+# in the other drawings
 ALONG: Final[tuple[float, ...]] = (0.25, 0.5, 0.75)  # of a piece
 TOWN_LINE: Final[float] = 30  # mm; a longer line of one route has tags in
 # the middle of town

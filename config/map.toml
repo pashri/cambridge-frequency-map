@@ -110,4 +110,5 @@ coach = "#5B5B5B"
 [insets]
 scale = 10000
 centre = [544700, 257700, 546100, 259300]    # metres, EPSG:27700
-hospital = [545200, 254500, 547000, 257500]  # metres, EPSG:27700
+station = [545450, 256100, 546350, 257700]   # metres, EPSG:27700
+hospital = [545200, 254500, 547000, 256100]  # metres, EPSG:27700

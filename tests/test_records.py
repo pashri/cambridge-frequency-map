@@ -33,7 +33,8 @@ def test_take_record_of_groups(tmp_path: Path) -> None:
     one, other = (
         take_record(paths=[path], groups={
             'insets': InsetSettings(
-                scale=scale, centre=(0, 0, 1, 1), hospital=(0, 0, 1, 1),
+                scale=scale, centre=(0, 0, 1, 1), station=(0, 0, 1, 1),
+                hospital=(0, 0, 1, 1),
             ),
         })
         for scale in (1, 2)
