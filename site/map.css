@@ -11,6 +11,8 @@
   --hourly: #f08a24;
   --few: #4fa3a0;
   --rare: #9c9c94;
+  --track: #bcbbb5;
+  --street: #ffffff;
   --on-line: #ffffff;
   --on-hourly: #2b2b2b;
   --font: system-ui, sans-serif;
@@ -30,6 +32,8 @@
     --hourly: #f39a3e;
     --few: #5fbdb9;
     --rare: #9a9a92;
+    --track: #4a4b50;
+    --street: #1d1e21;
     --on-line: #17181a;
     --on-hourly: #17181a;
   }
@@ -135,9 +139,9 @@ ul {
 
 .key .busway::before {
   height: 9px;
-  border: solid #bcbbb5;
+  border: solid var(--track);
   border-width: 1px 0;
-  background: #fff;
+  background: var(--street);
 }
 
 .notes {

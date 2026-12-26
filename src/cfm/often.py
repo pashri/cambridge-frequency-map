@@ -7,6 +7,7 @@ import pandas as pd
 
 from cfm.counts import COACH_ROUTE
 from cfm.gtfs import WEEKDAY_COLUMNS
+from cfm.poster_settings import Ends
 
 WEEKDAYS: Final[tuple[str, ...]] = WEEKDAY_COLUMNS[:5]
 HOUR: Final[int] = 3600  # seconds
@@ -70,31 +71,37 @@ def list_through(
     times: pd.DataFrame,
     names: Mapping[str, str],
     routes: Mapping[str, str],
-    between: Mapping[str, tuple[str, str]],
+    between: Mapping[str, Ends],
 ) -> pd.DataFrame:
     """List the buses that run between the two ends of each route.
 
     Parameters
     ----------
     patterns : pd.DataFrame
-        ``pattern_id`` and ``stops``.
+        ``pattern_id``, ``direction`` and ``stops``.
     times : pd.DataFrame
         ``pattern_id``, ``times`` and a flag for each day.
     names : Mapping[str, str]
         Name of each stop.
     routes : Mapping[str, str]
         Route of each pattern.
-    between : Mapping[str, tuple[str, str]]
-        Name of a stop at each end, by route.
+    between : Mapping[str, Ends]
+        Names of the stops at each end, by route.
 
     Returns
     -------
     pd.DataFrame
         ``route``, ``direction`` (``0`` from the first end and ``1`` from
-        the second), ``stop_id`` (the name of the end), ``time`` there in
-        seconds after midnight, and a flag for each day.
+        the second), ``stop_id`` (the first name of the end), ``time`` at
+        the first stop of the end in seconds after midnight, ``pattern_id``
+        and a flag for each day.
     """
-    stops = dict(zip(patterns['pattern_id'], patterns['stops'], strict=True))
+    called = {
+        pattern: [names.get(stop, '') for stop in stops]
+        for pattern, stops in zip(
+            patterns['pattern_id'], patterns['stops'], strict=True,
+        )
+    }
     rows = []
     for bus in times.to_dict('records'):
         route = routes[bus['pattern_id']]
@@ -102,17 +109,22 @@ def list_through(
             (between[route], between[route][::-1]) if route in between
             else (),
         ):
-            called = [names.get(stop, '') for stop in stops[bus['pattern_id']]]
-            if one in called and two in called[called.index(one) + 1:]:
+            stops = called[bus['pattern_id']]
+            start = next(
+                (at for at, name in enumerate(stops) if name in one), None,
+            )
+            if start is not None and set(two) & set(stops[start + 1:]):
                 rows.append({
                     'route': route,
                     'direction': str(direction),
-                    'stop_id': one,
-                    'time': bus['times'][called.index(one)],
+                    'stop_id': one[0],
+                    'time': bus['times'][start],
+                    'pattern_id': bus['pattern_id'],
                     **{day: bus[day] for day in WEEKDAY_COLUMNS},
                 })
     return pd.DataFrame(
-        rows, columns=['route', *PLACE, 'time', *WEEKDAY_COLUMNS],
+        rows,
+        columns=['route', *PLACE, 'time', 'pattern_id', *WEEKDAY_COLUMNS],
     )
 
 
@@ -120,7 +132,7 @@ def through_problems(
     *,
     routes: Collection[str],
     found: Collection[str],
-    between: Mapping[str, tuple[str, str]],
+    between: Mapping[str, Ends],
 ) -> list[str]:
     """Find the routes whose ends are missing or wrong.
 
@@ -130,8 +142,8 @@ def through_problems(
         The routes on the map.
     found : Collection[str]
         Those with a bus between their ends.
-    between : Mapping[str, tuple[str, str]]
-        Name of a stop at each end, by route.
+    between : Mapping[str, Ends]
+        Names of the stops at each end, by route.
 
     Returns
     -------
@@ -139,7 +151,8 @@ def through_problems(
         One problem for each, empty when fine.
     """
     return [
-        f'poster.toml: no {route} runs between {" and ".join(between[route])}'
+        f'poster.toml: no {route} runs between '
+        + ' and '.join(' or '.join(names) for names in between[route])
         if route in between
         else f'poster.toml has no stops for {route}'
         for route in routes
@@ -239,14 +252,14 @@ def often(*, calls: pd.DataFrame, band: tuple[float, float]) -> str:
     """
     days = [day for day in WEEKDAY_COLUMNS if calls[day].any()]
     if not set(WEEKDAYS) <= set(days):
-        return f'{_listed([day[:3].title() for day in days])} only'
+        return days_only(days=days)
     ways = [
         _midday(calls=group, band=band) for _, group in calls.groupby(PLACE)
     ]
     hours = band[1] - band[0]
     if min(map(len, ways)) < hours:
         return _a_day(calls=calls, midday=max(map(len, ways)))
-    return _spaced(ways=ways, band=band)
+    return _spaced(ways=ways, bands=[band] * len(ways))
 
 
 def often_then(
@@ -266,9 +279,11 @@ def often_then(
     str
         How many there are when there is less than one an hour, and the
         time between them otherwise, in the direction with the longest
-        wait. The time of the last one is there when they stop early.
+        wait. The time of the last one is there when it is the last of the
+        day and long before the end of the part.
     """
     start, stop = (hour * HOUR for hour in band)
+    later = [any(time >= stop for time in times) for times in ways]
     ways = [
         sorted(time for time in times if start <= time < stop)
         for times in ways
@@ -277,19 +292,39 @@ def often_then(
     if not any(sizes):
         return 'no buses'
     if sizes[0] >= band[1] - band[0]:
-        last = min(times[-1] for times in ways)
-        middle = max(float(np.median(np.diff(times))) for times in ways)
-        if stop - last <= HOLE * middle:
-            return _spaced(ways=ways, band=band)
-        early = _spaced(ways=ways, band=(
-            band[0], max(times[-1] for times in ways) / HOUR,
-        ))
-        return f'{early} until {clock(seconds=last)}'
+        early = [
+            times[-1] for times, more in zip(ways, later, strict=True)
+            if not more
+            and stop - times[-1] > HOLE * float(np.median(np.diff(times)))
+        ]
+        words = _spaced(ways=ways, bands=[
+            (band[0], times[-1] / HOUR if times[-1] in early else band[1])
+            for times in ways
+        ])
+        return (
+            f'{words} until {clock(seconds=min(early))}' if early else words
+        )
     if sizes[0] == sizes[-1] or not sizes[0]:
         return f'{sizes[-1]} bus{"es" if sizes[-1] > 1 else ""}' + (
             '' if sizes[0] else ', one way only'
         )
     return f'{sizes[0]}–{sizes[-1]} buses'
+
+
+def days_only(*, days: Sequence[str]) -> str:
+    """Name the only days that a route runs on.
+
+    Parameters
+    ----------
+    days : Sequence[str]
+        The days in order.
+
+    Returns
+    -------
+    str
+        Such as ``Tue and Fri only``.
+    """
+    return f'{_listed([day[:3].title() for day in days])} only'
 
 
 def clock(*, seconds: float) -> str:
@@ -311,7 +346,9 @@ def clock(*, seconds: float) -> str:
 
 
 def _spaced(
-    *, ways: Sequence[Sequence[float]], band: tuple[float, float],
+    *,
+    ways: Sequence[Sequence[float]],
+    bands: Sequence[tuple[float, float]],
 ) -> str:
     """Say the time between buses that run at least every hour or so.
 
@@ -319,8 +356,8 @@ def _spaced(
     ----------
     ways : Sequence[Sequence[float]]
         Their times in each direction, in order, in seconds after midnight.
-    band : tuple[float, float]
-        The hours that they are from.
+    bands : Sequence[tuple[float, float]]
+        The hours that those of each direction are from.
 
     Returns
     -------
@@ -329,13 +366,20 @@ def _spaced(
         hour there are when they are many and uneven.
     """
     gaps = max(
-        (_gaps(times=times, band=band) for times in ways), key=max,
+        (
+            _gaps(times=times, band=band)
+            for times, band in zip(ways, bands, strict=True)
+        ),
+        key=max,
     )
     middle = float(np.median(gaps))
     even = [gap for gap in gaps if abs(gap - middle) <= CLOSE]
     if len(even) >= EVEN * len(gaps) and max(gaps) <= HOLE * middle:
         return _every(gaps=even)
-    rate = min(map(len, ways)) / (band[1] - band[0])
+    rate = min(
+        len(times) / (stop - start)
+        for times, (start, stop) in zip(ways, bands, strict=True)
+    )
     if rate >= BUSY and max(gaps) <= LONGEST:
         return f'{rate:.0f} an hour, uneven'
     return f'every {min(gaps):.0f}–{max(gaps):.0f} min'

@@ -176,8 +176,9 @@ things for each route, by operator's code and number:
 
 - `[ends]` says where it starts and ends, in words.
 - `[between]` has the name of a stop at each of these ends, as in the
-  timetable. How often the route runs is worked out from the buses that go from
-  one to the other, so choose stops that all of them serve.
+  timetable, or a place of `[places]`, which lists the names of its stops. How
+  often the route runs is worked out from the buses that go from one to the
+  other, so choose stops that all of them serve.
 
 Then run `uv run cfm draw`.
 
@@ -442,6 +443,9 @@ and northing:
 - a route that leaves the map and has no place in `edge.toml`, and a place there
   whose route does not leave. Correct the file.
 - routes of two operators with the same tag. Add one of them to `rounded`.
+- a route on days when most of its buses do not run between its ends. Look
+  whether they use another stop at one of them, and add it to `[places]`. Some
+  routes do have many short runs.
 - an operator without a name in `web.toml`. Add it; the web page has its code
   until then.
 

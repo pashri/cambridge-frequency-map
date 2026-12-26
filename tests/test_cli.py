@@ -49,7 +49,10 @@ def other_warnings(*, caplog: pytest.LogCaptureFixture) -> list[str]:
         for warning in warnings_in(caplog=caplog)
         if not any(
             words in warning
-            for words in ('no room to name', 'edge.toml', 'poster.toml')
+            for words in (
+                'no room to name', 'edge.toml', 'poster.toml',
+                'run all the way',
+            )
         )
     ]
 

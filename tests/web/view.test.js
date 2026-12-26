@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import {
-  MAX_ZOOM, clampView, fitView, transformTo, zoomAt,
+  MAX_ZOOM, clampView, fitView, transformTo, viewOf, zoomAt,
 } from '../../site/view.js';
 
 const BOX = { x: 10, y: 20, w: 200, h: 100 };
@@ -70,5 +70,20 @@ test('transformTo moves and scales from the top left corner', () => {
   assert.equal(
     transformTo(drawn, wanted, SQUARE),
     'translate(-200px, -400px) scale(2)',
+  );
+});
+
+test('viewOf has all of some boxes, with room round them', () => {
+  const view = viewOf([
+    { x: 0, y: 0, w: 10, h: 10 }, { x: 190, y: 90, w: 10, h: 10 },
+  ], SQUARE, 60);
+  assert.equal(view.w, 200 * 1.15);
+  assert.deepEqual([view.x + view.w / 2, view.y + view.h / 2], [100, 50]);
+});
+
+test('viewOf does not go too close to something small', () => {
+  assert.deepEqual(
+    viewOf([{ x: 99, y: 49, w: 2, h: 2 }], SQUARE, 60),
+    { x: 70, y: 20, w: 60, h: 60 },
   );
 });

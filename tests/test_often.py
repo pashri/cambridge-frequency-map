@@ -159,22 +159,26 @@ def test_list_calls() -> None:
 def test_list_through() -> None:
     """Only the buses that run from one place to the other are there."""
     patterns = pd.DataFrame({
-        'pattern_id': ['P', 'Q', 'R'],
-        'stops': [['S', 'M', 'T'], ['T', 'S'], ['S', 'M']],
+        'pattern_id': ['P', 'Q', 'R', 'U'],
+        'stops': [['S', 'M', 'T'], ['T', 'S'], ['S', 'M'], ['M', 'S2']],
     })
     times = pd.DataFrame({
-        'pattern_id': ['P', 'Q', 'R'],
-        'times': [[1., 2., 3.], [11., 12.], [21., 22.]],
+        'pattern_id': ['P', 'Q', 'R', 'U'],
+        'times': [[1., 2., 3.], [11., 12.], [21., 22.], [31., 32.]],
         **dict.fromkeys(WEEKDAY_COLUMNS, True),
     })
-    routes = dict.fromkeys('PQR', 'A:1')
-    names = {'S': 'Oak', 'M': 'Ash', 'T': 'Elm'}
+    routes = dict.fromkeys('PQRU', 'A:1')
+    names = {'S': 'Oak', 'S2': 'Oak Road', 'M': 'Ash', 'T': 'Elm'}
     calls = list_through(
         patterns=patterns, times=times, names=names, routes=routes,
-        between={'A:1': ('Oak', 'Elm'), 'A:9': ('Oak', 'Elm')},
+        between={
+            'A:1': (('Oak Road', 'Oak'), ('Elm', 'Ash')),
+            'A:9': (('Oak',), ('Elm',)),
+        },
     )
     assert calls[['route', 'direction', 'stop_id', 'time']].values.tolist() == [
-        ['A:1', '0', 'Oak', 1], ['A:1', '1', 'Elm', 11],
+        ['A:1', '0', 'Oak Road', 1], ['A:1', '1', 'Elm', 11],
+        ['A:1', '0', 'Oak Road', 21], ['A:1', '1', 'Elm', 31],
     ]
 
 
@@ -182,9 +186,11 @@ def test_through_problems() -> None:
     """A route without a pair of places, or without buses there, is named."""
     assert through_problems(
         routes=['A:1', 'A:2', 'A:3'], found={'A:1'},
-        between={'A:1': ('Oak', 'Elm'), 'A:2': ('Oak', 'Fir')},
+        between={
+            'A:1': (('Oak',), ('Elm',)), 'A:2': (('Oak', 'Ash'), ('Fir',)),
+        },
     ) == [
-        'poster.toml: no A:2 runs between Oak and Fir',
+        'poster.toml: no A:2 runs between Oak or Ash and Fir',
         'poster.toml has no stops for A:3',
     ]
 
@@ -195,6 +201,9 @@ def test_through_problems() -> None:
         ([range(0, 240, 20), range(5, 240, 20)], 'every 20 min'),
         ([range(0, 240, 20), range(5, 240, 60)], 'every hour'),
         ([range(0, 90, 20), range(0, 70, 20)], 'every 20 min until 20:00'),
+        ([[-8, 22, 52, 82, 112, 142], [*range(0, 240, 24)]],
+         'every 30 min until 21:22'),
+        ([[*range(0, 224, 6), 262]], '10 an hour, uneven'),
         ([[10, 70, 130], [20, 80, 140]], '3 buses'),
         ([[10, 70, 130], [20]], '1–3 buses'),
         ([[10], []], '1 bus, one way only'),

@@ -7,6 +7,7 @@ A2BR = "A2B Bus and Coach"
 TMSB = "Central Connect"
 SESX = "Stephensons of Essex"
 MYAL = "C G Myall & Son"
+STCB = "Star Cabs"
 
 [[time]] # the poster shows the first one, so it has the hours of map.toml
 name = "midday"

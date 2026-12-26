@@ -1,4 +1,5 @@
 """Tests for the words of the web page."""
+from dataclasses import replace
 from pathlib import Path
 from typing import Final
 
@@ -83,6 +84,7 @@ def _inputs(map_settings: Settings) -> WebInputs:
     return WebInputs(
         patterns=pd.DataFrame({
             'pattern_id': ['P', 'Q'], 'direction': ['0', '1'],
+            'operator': ['A', 'A'],
             'stops': [['S1', 'M', 'T1'], ['T2', 'M', 'S2']],
         }),
         times=pd.DataFrame([
@@ -102,7 +104,8 @@ def _inputs(map_settings: Settings) -> WebInputs:
         parts=PosterParts(
             words=PosterSettings(
                 title='A map', subtitle='Of buses', captions={},
-                ends={'A:1': 'Oak – Elm'}, between={'A:1': ('Oak', 'Elm')},
+                ends={'A:1': 'Oak – Elm'}, places={},
+                between={'A:1': (('Oak',), ('Elm',))},
             ),
             entries=[Entry(
                 'A:1', Frequency.REGULAR, 'Oak – Elm', 'every 30 min',
@@ -178,3 +181,62 @@ def test_web_data_stops(inputs: WebInputs) -> None:
 def test_best_kind_of_no_street() -> None:
     """A line that is on no street is rare."""
     assert best_kind(kinds={}, line='A:1') is Frequency.RARE
+
+
+def test_web_data_part_way(inputs: WebInputs) -> None:
+    """Buses of another operator that go a part of the way are told."""
+    more = replace(
+        inputs, tagged={**inputs.tagged, 'R': 'A:1'},
+        patterns=pd.concat([inputs.patterns, pd.DataFrame({
+            'pattern_id': ['R'], 'direction': ['1'], 'operator': ['B'],
+            'stops': [['T2', 'M', 'X']],
+        })]),
+        times=pd.concat([inputs.times, pd.DataFrame(buses(
+            pattern='R', starts=[11, 12], days=('saturday', 'sunday'),
+        ))]),
+        web=WebSettings(operators={'A': 'Ay', 'B': 'Bee'}, times=(
+            *BANDS, replace(BANDS[1], name='saturday', days=('saturday',)),
+        )),
+        kinds={**inputs.kinds, 'saturday': {}},
+    )
+    data, problems = web_data(inputs=more, marks={'main': [
+        StopMark(name='Ash', dots=(), stops=('M',)),
+    ]})
+    route = data['routes']['A:1']
+    assert route['operator'] == 'Ay and Bee'
+    assert route['often']['saturday'] == '2 buses, part of the way'
+    assert route['buses']['saturday'] == [None, []]
+    assert route['buses']['sunday'] == [['11:00', '14:00'], []]
+    assert problems == [
+        f'A:1: only 0 of 2 buses from its second end run all the way ({day})'
+        for day in ('saturday', 'sunday')
+    ]
+
+
+def test_web_data_some_days(inputs: WebInputs) -> None:
+    """A stop has the days of a route that does not run every weekday."""
+    days = ('tuesday', 'friday')
+    some = replace(inputs, times=pd.DataFrame(
+        buses(pattern='P', starts=[11], days=days),
+    ))
+    data, _ = web_data(inputs=some, marks={'main': [
+        StopMark(name='Ash', dots=(), stops=('M',)),
+    ]})
+    assert data['stops']['M']['calls'][0]['often'] == {
+        'midday': 'Tue and Fri only', 'sunday': 'no buses',
+    }
+    assert data['routes']['A:1']['kinds']['sunday'] == 'rare'
+
+
+def test_web_data_goes_on(inputs: WebInputs) -> None:
+    """Buses that go on after the hours of a part have no last one in it."""
+    often = replace(inputs, times=pd.DataFrame(buses(
+        pattern='P', days=('sunday',), starts=[
+            *(10 + n / 10 for n in range(46)), 15.1,
+        ],
+    )))
+    data, _ = web_data(inputs=often, marks={'main': [
+        StopMark(name='Ash', dots=(), stops=('M',)),
+    ]})
+    words = data['stops']['M']['calls'][0]['often']['sunday']
+    assert words == '9 an hour, uneven'

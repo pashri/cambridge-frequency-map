@@ -90,7 +90,8 @@ def _poster(map_settings: Settings) -> tuple[Element, list[str]]:
         parts=PosterParts(
             words=PosterSettings(
                 title='A map', subtitle='Of buses',
-                captions={'centre': 'Middle'}, ends={}, between={},
+                captions={'centre': 'Middle'}, ends={}, places={},
+                between={},
             ),
             entries=ENTRIES,
             style=TagStyle(
@@ -247,6 +248,7 @@ def test_load_poster_of_the_map() -> None:
         ('title = "Map"', 'title = "Map"\nnote = "x"', 'unknown note'),
         ('"A:1" = "Oak"', '"A:1" = ""', 'ends is not a table of texts'),
         ('["Oak", "Elm"]', '["Oak"]', 'between is not a table of pairs'),
+        ('["Oak Road", "Ash"]', '[]', 'places is not a table of lists'),
     ],
 )
 def test_load_poster_wrong(
@@ -255,9 +257,12 @@ def test_load_poster_wrong(
     """Each mistake is named."""
     text = (
         'title = "Map"\nsubtitle = "Buses"\n[captions]\ncentre = "Middle"\n'
-        '[ends]\n"A:1" = "Oak"\n[between]\n"A:1" = ["Oak", "Elm"]\n'
+        '[ends]\n"A:1" = "Oak"\n[places]\n"Oak" = ["Oak Road", "Ash"]\n'
+        '[between]\n"A:1" = ["Oak", "Elm"]\n'
     )
-    assert load_poster(path=write(text)).title == 'Map'
+    words = load_poster(path=write(text))
+    assert words.title == 'Map'
+    assert words.between == {'A:1': (('Oak Road', 'Ash'), ('Elm',))}
     with pytest.raises(SettingsError, match=problem):
         load_poster(path=write(text.replace(old, new)))
 

@@ -62,13 +62,17 @@ test('endsOf splits the two ends', () => {
 test('lettersInWords explains each letter', () => {
   assert.equal(lettersInWords(''), '');
   assert.equal(lettersInWords('s'), 'No Sunday buses.');
-  assert.equal(lettersInWords('es'), 'No evening buses. No Sunday buses.');
+  assert.equal(
+    lettersInWords('es'),
+    'The last weekday bus starts before 21:00. No Sunday buses.',
+  );
 });
 
 test('firstAndLast says the times, one time, or none', () => {
   assert.equal(firstAndLast(['06:10', '23:05']), '06:10 to 23:05');
   assert.equal(firstAndLast(['07:15', '07:15']), '07:15');
   assert.equal(firstAndLast(null), 'none');
+  assert.equal(firstAndLast([]), 'part of the way only');
 });
 
 test('the words of the site fit the drawings of the site', async () => {

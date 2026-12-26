@@ -1,22 +1,30 @@
 """The words of the web page: what each route and each stop has."""
 from collections import defaultdict
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any, Final, TypedDict
+from typing import Any, Final, NamedTuple, TypedDict
 
 import pandas as pd
 
 from cfm.frequency import RANK, Frequency
 from cfm.gtfs import WEEKDAY_COLUMNS
-from cfm.often import clock, list_calls, list_through, often_then
+from cfm.often import (
+    WEEKDAYS,
+    clock,
+    days_only,
+    list_calls,
+    list_through,
+    often_then,
+)
 from cfm.poster import PosterParts
 from cfm.restyle import Kinds
 from cfm.stop_marks import StopMark
 from cfm.web_settings import TimeBand, WebSettings
 
 HOUR: Final[int] = 3600  # seconds
+NONE: Final[str] = 'no buses'
 DAYS: Final[Mapping[str, tuple[str, ...]]] = {
-    'weekday': WEEKDAY_COLUMNS[:5],
+    'weekday': WEEKDAYS,
     'saturday': WEEKDAY_COLUMNS[5:6],
     'sunday': WEEKDAY_COLUMNS[6:7],
 }
@@ -24,9 +32,11 @@ DAYS: Final[Mapping[str, tuple[str, ...]]] = {
 class RouteData(TypedDict):
     """A route on the page.
 
-    ``often`` and ``kinds`` are by the name of the time of day. ``buses``
-    has the first and the last bus from each end by kind of day, or None
-    for an end that no bus leaves then.
+    ``often`` and ``kinds`` are by the name of the time of day. A route
+    with no buses then is rare, also when others share its line. ``buses``
+    has the first and the last bus from each end by kind of day. It is None
+    for an end that no bus leaves then, and empty when they all go only a
+    part of the way.
     """
 
     number: str
@@ -106,30 +116,70 @@ def web_data(
     -------
     tuple[dict[str, Any], list[str]]
         ``times``, ``routes`` and ``stops``, and one problem for each
-        operator without a name.
+        operator without a name and each route whose ends leave out most
+        of its buses.
     """
     order = [entry.route for entry in inputs.parts.entries]
-    codes = {route.partition(':')[0] for route in order}
+    codes = {
+        code for route, codes in _operators(inputs=inputs).items()
+        for code in codes
+        if route in order
+    }
+    marks_by_key = {
+        ' '.join(mark.stops): mark for found in marks.values() for mark in found
+    }
+    calls = list_calls(
+        patterns=inputs.patterns,
+        times=inputs.times,
+        inside={kerb for mark in marks_by_key.values() for kerb in mark.stops},
+        routes=inputs.tagged,
+    )
+    routes, problems = _routes(
+        inputs=inputs, marks=marks['main'], calls=calls,
+    )
     return {
         'times': [
             {'name': band.name, 'title': band.title, 'words': band.words}
             for band in inputs.web.times
         ],
-        'routes': _routes(inputs=inputs, marks=marks['main']),
-        'stops': _stops(inputs=inputs, order=order, marks={
-            ' '.join(mark.stops): mark
-            for found in marks.values()
-            for mark in found
-        }),
-    }, [
+        'routes': routes,
+        'stops': _stops(
+            inputs=inputs, order=order, marks=marks_by_key, calls=calls,
+        ),
+    }, problems + [
         f'web.toml has no name for the operator {code}'
         for code in sorted(codes - inputs.web.operators.keys())
     ]
 
 
+def _operators(*, inputs: WebInputs) -> dict[str, list[str]]:
+    """List the operators of each route.
+
+    Parameters
+    ----------
+    inputs : WebInputs
+        The stop patterns.
+
+    Returns
+    -------
+    dict[str, list[str]]
+        Their codes by route, the one that the route is named after first.
+    """
+    found: dict[str, list[str]] = {}
+    for pattern, code in zip(
+        inputs.patterns['pattern_id'], inputs.patterns['operator'],
+        strict=True,
+    ):
+        route = inputs.tagged[pattern]
+        codes = found.setdefault(route, [route.partition(':')[0]])
+        if code not in codes:
+            codes.append(code)
+    return found
+
+
 def _routes(
-    *, inputs: WebInputs, marks: Sequence[StopMark],
-) -> dict[str, RouteData]:
+    *, inputs: WebInputs, marks: Sequence[StopMark], calls: pd.DataFrame,
+) -> tuple[dict[str, RouteData], list[str]]:
     """Describe each route.
 
     Parameters
@@ -138,44 +188,56 @@ def _routes(
         What to make it from.
     marks : Sequence[StopMark]
         The stops of the main map.
+    calls : pd.DataFrame
+        The buses at each stop, from `list_calls`.
 
     Returns
     -------
-    dict[str, RouteData]
-        The routes in the order of the poster's list.
+    tuple[dict[str, RouteData], list[str]]
+        The routes in the order of the poster's list, and one problem for
+        each whose ends leave out most of its buses.
     """
     own = list_through(
         patterns=inputs.patterns, times=inputs.times, names=inputs.names,
         routes=inputs.tagged, between=inputs.parts.words.between,
     )
     stops = _stop_lists(inputs=inputs, marks=marks)
+    operators = _operators(inputs=inputs)
+    runs = _all_runs(inputs=inputs)
     found: dict[str, RouteData] = {}
+    problems: list[str] = []
     for entry in inputs.parts.entries:
-        code, _, number = entry.route.partition(':')
         sign = inputs.parts.style.signs[entry.route]
-        buses = own[own['route'] == entry.route]
+        ways = split_ways(
+            through=own[own['route'] == entry.route],
+            runs=runs[runs['route'] == entry.route],
+        )
+        problems += _left_out(route=entry.route, ways=ways)
         line = inputs.drawn[entry.route]
+        words = _often(
+            ways=ways, calls=calls[calls['route'] == entry.route],
+            bands=inputs.web.times,
+        ) | {inputs.web.times[0].name: entry.often}
         found[entry.route] = RouteData(
-            number=number,
+            number=entry.route.partition(':')[2],
             letters=sign.letters,
             rounded=sign.rounded,
-            operator=inputs.web.operators.get(code, code),
+            operator=' and '.join(
+                inputs.web.operators.get(code, code)
+                for code in operators[entry.route]
+            ),
             ends=entry.ends,
             line=line,
             kinds={
-                name: best_kind(kinds=kinds, line=line).value
+                name: Frequency.RARE.value if words[name] == NONE
+                else best_kind(kinds=kinds, line=line).value
                 for name, kinds in inputs.kinds.items()
             },
-            often=_often(
-                ways=[
-                    buses[buses['direction'] == way] for way in ('0', '1')
-                ],
-                bands=inputs.web.times,
-            ) | {inputs.web.times[0].name: entry.often},
-            buses=first_and_last(buses=buses),
+            often=words,
+            buses=first_and_last(ways=ways),
             stops=stops.get(entry.route, []),
         )
-    return found
+    return found, problems
 
 
 def best_kind(*, kinds: Kinds, line: str) -> Frequency:
@@ -200,59 +262,223 @@ def best_kind(*, kinds: Kinds, line: str) -> Frequency:
     )
 
 
+class Way(NamedTuple):
+    """The buses of a route in one direction.
+
+    ``through`` has those from one end to the other, and ``runs`` has every
+    bus, also those that go only a part of the way.
+    """
+
+    through: pd.DataFrame
+    runs: pd.DataFrame
+
+
+def _all_runs(*, inputs: WebInputs) -> pd.DataFrame:
+    """List every bus with its route and its direction in the timetable.
+
+    Parameters
+    ----------
+    inputs : WebInputs
+        The tables.
+
+    Returns
+    -------
+    pd.DataFrame
+        ``pattern_id``, ``route``, ``direction`` and a flag for each day.
+    """
+    runs = inputs.times.merge(
+        inputs.patterns[['pattern_id', 'direction']], on='pattern_id',
+    )
+    return runs.assign(route=runs['pattern_id'].map(inputs.tagged))[
+        ['pattern_id', 'route', 'direction', *WEEKDAY_COLUMNS]
+    ]
+
+
+def split_ways(
+    *, through: pd.DataFrame, runs: pd.DataFrame,
+) -> tuple[Way, Way]:
+    """Split the buses of a route by the end that they come from.
+
+    Parameters
+    ----------
+    through : pd.DataFrame
+        Those from one end to the other, from `list_through`.
+    runs : pd.DataFrame
+        All of them, with ``pattern_id`` and their direction in the
+        timetable.
+
+    Returns
+    -------
+    tuple[Way, Way]
+        Those from the first end and those from the second. A direction of
+        the timetable belongs to the end that most of its through buses
+        come from.
+    """
+    known = runs.drop_duplicates('pattern_id').set_index(
+        'pattern_id',
+    )['direction']
+    ends = through['direction'].groupby(
+        through['pattern_id'].map(known),
+    ).agg(lambda found: found.mode().iloc[0])
+    first, second = (
+        Way(
+            through=through[through['direction'] == end],
+            runs=runs[runs['direction'].map(ends) == end],
+        )
+        for end in ('0', '1')
+    )
+    return first, second
+
+
+def _left_out(*, route: str, ways: Sequence[Way]) -> list[str]:
+    """Find the days on which the ends of a route leave out most buses.
+
+    Parameters
+    ----------
+    route : str
+        The route.
+    ways : Sequence[Way]
+        Its buses in each direction.
+
+    Returns
+    -------
+    list[str]
+        One problem for each kind of day and direction, empty when fine.
+    """
+    return [
+        f'{route}: only {some} of {every} buses from its '
+        f'{("first", "second")[number]} end run all the way ({name})'
+        for number, way in enumerate(ways)
+        for name, days in DAYS.items()
+        for some, every in [(
+            int(way.through[list(days)].any(axis=1).sum()),
+            int(way.runs[list(days)].any(axis=1).sum()),
+        )]
+        if some < every / 2
+    ]
+
+
 def first_and_last(
-    *, buses: pd.DataFrame,
+    *, ways: Sequence[Way],
 ) -> dict[str, list[list[str] | None]]:
     """Find the first and the last bus from each end of a route.
 
     Parameters
     ----------
-    buses : pd.DataFrame
-        Its buses from `list_through`.
+    ways : Sequence[Way]
+        Its buses in each direction.
 
     Returns
     -------
     dict[str, list[list[str] | None]]
         For weekdays, Saturday and Sunday the two times from the first end
-        and those from the second, or None when no bus leaves there.
+        and those from the second. None when no bus leaves there, and empty
+        when they all go only a part of the way.
     """
-    found: dict[str, list[list[str] | None]] = {}
-    for name, days in DAYS.items():
-        runs = buses[buses[list(days)].any(axis=1)]
-        found[name] = [
-            [clock(seconds=ways.min()), clock(seconds=ways.max())]
-            if len(ways := runs.loc[runs['direction'] == way, 'time'])
-            else None
-            for way in ('0', '1')
-        ]
-    return found
+    return {
+        name: [_ends_of_day(way=way, days=list(days)) for way in ways]
+        for name, days in DAYS.items()
+    }
 
 
-def _often(
-    *, ways: Iterable[pd.DataFrame], bands: Sequence[TimeBand],
-) -> dict[str, str]:
-    """Say how often some buses run in each part of the week.
+def _ends_of_day(*, way: Way, days: list[str]) -> list[str] | None:
+    """Find the first and the last bus in one direction.
 
     Parameters
     ----------
-    ways : Iterable[pd.DataFrame]
-        The buses in each direction, with ``time`` and a flag for each day.
+    way : Way
+        The buses.
+    days : list[str]
+        The days to look at.
+
+    Returns
+    -------
+    list[str] | None
+        The two times, nothing when every bus goes only a part of the way,
+        or None when there is no bus.
+    """
+    times = way.through.loc[way.through[days].any(axis=1), 'time']
+    if len(times):
+        return [clock(seconds=times.min()), clock(seconds=times.max())]
+    return [] if way.runs[days].any(axis=None) else None
+
+
+def _often(
+    *, ways: Sequence[Way], calls: pd.DataFrame, bands: Sequence[TimeBand],
+) -> dict[str, str]:
+    """Say how often a route runs in each part of the week.
+
+    Parameters
+    ----------
+    ways : Sequence[Way]
+        Its buses in each direction.
+    calls : pd.DataFrame
+        Those at each stop.
     bands : Sequence[TimeBand]
         The parts of the week.
 
     Returns
     -------
     dict[str, str]
-        The words by the name of the part.
+        The words by the name of the part. When no bus goes all the way,
+        they are those of the stop with the most buses.
     """
-    ways = list(ways)
-    return {
-        band.name: often_then(
-            ways=[way.loc[way[band.day], 'time'].tolist() for way in ways],
-            band=band.hours,
-        )
-        for band in bands
-    }
+    kerbs = [kerb for _, kerb in calls.groupby(['stop_id', 'direction'])]
+    words = {}
+    for band in bands:
+        told = _then(ways=[way.through for way in ways], band=band)
+        if told == NONE and kerbs:
+            told = _busiest(ways=kerbs, band=band)
+            told += '' if told == NONE else ', part of the way'
+        words[band.name] = told
+    return words
+
+
+def _then(*, ways: Sequence[pd.DataFrame], band: TimeBand) -> str:
+    """Say how often some buses run in one part of the week.
+
+    Parameters
+    ----------
+    ways : Sequence[pd.DataFrame]
+        The buses in each direction, with ``time`` and a flag for each day.
+    band : TimeBand
+        The part of the week.
+
+    Returns
+    -------
+    str
+        The words. For a part of the working week in which they do not run
+        every day, the days.
+    """
+    times = [_in_band(buses=way, band=band) for way in ways]
+    days = [
+        day for day in WEEKDAYS if any(way[day].any() for way in times)
+    ]
+    if set(band.days) <= set(WEEKDAYS) and 0 < len(days) < len(WEEKDAYS):
+        return days_only(days=days)
+    return often_then(
+        ways=[way.loc[way[band.day], 'time'].tolist() for way in ways],
+        band=band.hours,
+    )
+
+
+def _in_band(*, buses: pd.DataFrame, band: TimeBand) -> pd.DataFrame:
+    """Take the buses in the hours of a part of the week, on any day.
+
+    Parameters
+    ----------
+    buses : pd.DataFrame
+        The buses, with ``time``.
+    band : TimeBand
+        The part.
+
+    Returns
+    -------
+    pd.DataFrame
+        Those in it.
+    """
+    start, stop = (hour * HOUR for hour in band.hours)
+    return buses[buses['time'].ge(start) & buses['time'].lt(stop)]
 
 
 def _stop_lists(
@@ -294,6 +520,7 @@ def _stops(
     inputs: WebInputs,
     order: Sequence[str],
     marks: Mapping[str, StopMark],
+    calls: pd.DataFrame,
 ) -> dict[str, StopData]:
     """Describe each stop.
 
@@ -305,6 +532,8 @@ def _stops(
         The routes in the order to list them.
     marks : Mapping[str, StopMark]
         The stops by key.
+    calls : pd.DataFrame
+        The buses at each stop, from `list_calls`.
 
     Returns
     -------
@@ -313,12 +542,6 @@ def _stops(
         often is that of the kerb with the most buses in each part of the
         week.
     """
-    calls = list_calls(
-        patterns=inputs.patterns,
-        times=inputs.times,
-        inside={kerb for mark in marks.values() for kerb in mark.stops},
-        routes=inputs.tagged,
-    )
     at: defaultdict[tuple[str, str], list[pd.DataFrame]] = defaultdict(list)
     for (kerb, route, _), buses in calls.groupby(
         ['stop_id', 'route', 'direction'],
@@ -331,41 +554,32 @@ def _stops(
             for route in order
         }
         found[key] = StopData(name=mark.name, calls=[
-            CallData(route=route, often=_busiest(
-                ways=buses, bands=inputs.web.times,
-            ))
+            CallData(route=route, often={
+                band.name: _busiest(ways=buses, band=band)
+                for band in inputs.web.times
+            })
             for route, buses in ways.items()
             if buses
         ])
     return found
 
 
-def _busiest(
-    *, ways: Sequence[pd.DataFrame], bands: Sequence[TimeBand],
-) -> dict[str, str]:
+def _busiest(*, ways: Sequence[pd.DataFrame], band: TimeBand) -> str:
     """Say how often a route is at the kerb where it is most often.
 
     Parameters
     ----------
     ways : Sequence[pd.DataFrame]
         Its buses at each kerb in each direction.
-    bands : Sequence[TimeBand]
-        The parts of the week.
+    band : TimeBand
+        The part of the week.
 
     Returns
     -------
-    dict[str, str]
-        The words by the name of the part.
+    str
+        The words.
     """
-    words = {}
-    for band in bands:
-        start, stop = (hour * HOUR for hour in band.hours)
-        times = [
-            [time for time in way.loc[way[band.day], 'time']
-             if start <= time < stop]
-            for way in ways
-        ]
-        words[band.name] = often_then(
-            ways=[max(times, key=len)], band=band.hours,
-        )
-    return words
+    return _then(band=band, ways=[max(ways, key=lambda way: (
+        int(_in_band(buses=way, band=band)[band.day].sum()),
+        int(_in_band(buses=way, band=band)[list(WEEKDAYS)].to_numpy().sum()),
+    ))])

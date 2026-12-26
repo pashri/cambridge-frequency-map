@@ -8,9 +8,10 @@
  */
 
 /**
- * First and last bus, or null when none leaves there on such a day.
+ * First and last bus. Null when none leaves there on such a day, and empty
+ * when they all go only a part of the way.
  *
- * @typedef {[string, string] | null} FirstAndLast
+ * @typedef {string[] | null} FirstAndLast
  */
 
 /**
@@ -90,7 +91,7 @@ export function sharedWith(data, key) {
  */
 export function lettersInWords(letters) {
   return [
-    letters.includes('e') ? 'No evening buses.' : '',
+    letters.includes('e') ? 'The last weekday bus starts before 21:00.' : '',
     letters.includes('s') ? 'No Sunday buses.' : '',
   ].filter(Boolean).join(' ');
 }
@@ -106,6 +107,9 @@ export function firstAndLast(pair) {
     return 'none';
   }
   const [first, last] = pair;
+  if (first === undefined) {
+    return 'part of the way only';
+  }
   return first === last ? first : `${first} to ${last}`;
 }
 

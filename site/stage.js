@@ -1,5 +1,7 @@
 // @ts-check
-import { clampView, fitView, transformTo, zoomAt } from './view.js';
+import {
+  clampView, fitView, transformTo, viewOf, zoomAt,
+} from './view.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 const SLOP = 5; // px that a tap may move
@@ -7,6 +9,7 @@ const RINGS = [0, 4, 8, 13]; // px round a tap to look for something
 const SPOKES = 12;
 const SETTLE = 160; // ms without a move before the map is drawn again
 const WHEEL = 1.0018;
+const NEAR = 60; // mm of the map to show round something small
 const PICKABLE = '[data-kerbs], [data-route], [data-routes]';
 const SWAPPED = ['lines', 'stops', 'tags', 'edge'];
 
@@ -109,6 +112,24 @@ export class Stage {
   reset() {
     this.view = fitView(this.box, this.size);
     this.draw();
+  }
+
+  /** Go to the stop with a ring, or to the lines that are lit. */
+  visit() {
+    const ring = this.svg?.querySelector('#ring');
+    const found = ring ? [ring] : [
+      ...this.svg?.querySelectorAll('[data-routes].lit') ?? [],
+    ];
+    if (found.length) {
+      const boxes = found.map((node) => {
+        const { x, y, width, height } = /** @type {SVGGraphicsElement} */ (
+          node
+        ).getBBox();
+        return { x, y, w: width, h: height };
+      });
+      this.go(viewOf(boxes, this.size, NEAR));
+      this.draw();
+    }
   }
 
   /**

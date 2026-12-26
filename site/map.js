@@ -131,6 +131,7 @@ class Page {
    * @param {import('./stage.js').Hit} hit
    */
   tap(hit) {
+    say('');
     if (hit?.stop) {
       this.pick({ stop: hit.stop });
     } else if (hit?.route) {
@@ -172,7 +173,7 @@ class Page {
       check('view', 'map');
       await this.show('map', this.time);
     }
-    stage.reset();
+    stage.visit();
   }
 
   /** Bring the panel, the list and the map in line with what is picked. */
@@ -325,9 +326,16 @@ async function main() {
   swapped(true);
   wire(page);
   await page.show(checked('view'), checked('time'));
-  swapped(page.stage.svg !== null);
+  if (!page.stage.svg) {
+    swapped(false);
+    throw new Error('the first map did not load');
+  }
 }
 
 if (typeof document !== 'undefined') {
-  main().catch((error) => console.error(error));
+  main().catch((error) => {
+    console.error(error);
+    required('#sorry').textContent = 'The map that you can tap did not load. '
+      + 'These are pictures of it.';
+  });
 }

@@ -98,7 +98,7 @@ export function routePanel(data, key, time) {
       ({ name, title }) => [title, route.often[name]],
     )),
     table(
-      ['First and last', ...endsOf(route).map((end) => `From ${end}`)],
+      ['First and last, all the way', ...endsOf(route).map((end) => `From ${end}`)],
       Object.entries(DAYS).map(([day, title]) => [
         title, ...route.buses[day].map(firstAndLast),
       ]),

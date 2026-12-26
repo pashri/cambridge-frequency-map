@@ -3,6 +3,8 @@
 /** How many times closer than the whole map the view can be. */
 export const MAX_ZOOM = 24;
 
+const ROOM = 1.15; // of what is shown, for some space round it
+
 /**
  * A rectangle of a drawing, in its millimetres.
  *
@@ -34,6 +36,29 @@ export function fitView(box, size) {
   return {
     x: box.x + (box.w - w) / 2, y: box.y + (box.h - h) / 2, w, h,
   };
+}
+
+/**
+ * Make a view of some boxes with room round them.
+ *
+ * @param {View[]} boxes At least one.
+ * @param {Size} size Shape of the view.
+ * @param {number} least Its shorter side at least, in millimetres.
+ * @returns {View} They are in its middle.
+ */
+export function viewOf(boxes, size, least) {
+  const [x, y] = [
+    Math.min(...boxes.map((box) => box.x)),
+    Math.min(...boxes.map((box) => box.y)),
+  ];
+  const [w, h] = [
+    Math.max(...boxes.map((box) => box.x + box.w)) - x,
+    Math.max(...boxes.map((box) => box.y + box.h)) - y,
+  ];
+  const [wide, high] = [w, h].map((side) => Math.max(least, side * ROOM));
+  return fitView({
+    x: x + (w - wide) / 2, y: y + (h - high) / 2, w: wide, h: high,
+  }, size);
 }
 
 /**
