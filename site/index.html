@@ -12,11 +12,13 @@
   <header>
     <h1>Cambridge Bus Frequency Map</h1>
     <p>How often buses run in the middle of a weekday, 10:00 to 15:00, in the week of <time datetime="2027-01-04">4 January 2027</time>.</p>
+    <p><a href="poster.pdf">Download the A1 poster (PDF)</a></p>
     <nav aria-label="Maps">
       <ul>
         <li><a href="#whole">Whole map</a></li>
         <li><a href="#centre">City centre</a></li>
-        <li><a href="#hospital">Station and hospital</a></li>
+        <li><a href="#station">Station and Hills Road</a></li>
+        <li><a href="#hospital">Hospital</a></li>
       </ul>
     </nav>
   </header>
@@ -62,13 +64,21 @@
       </div>
       <p><a href="centre.svg">Open the city centre on its own</a></p>
     </section>
+    <section id="station" aria-labelledby="station-title">
+      <h2 id="station-title">Station and Hills Road</h2>
+      <label><input type="checkbox"> Zoom in</label>
+      <div class="sheet" role="region" aria-labelledby="station-title" tabindex="0">
+        <img src="station.svg" width="90" height="166" loading="lazy" alt="Map of Cambridge station and Hills Road, with a line for every route. Most of them pass Station Place.">
+      </div>
+      <p><a href="station.svg">Open the station and Hills Road on its own</a></p>
+    </section>
     <section id="hospital" aria-labelledby="hospital-title">
-      <h2 id="hospital-title">Station and hospital</h2>
+      <h2 id="hospital-title">Hospital</h2>
       <label><input type="checkbox"> Zoom in</label>
       <div class="sheet" role="region" aria-labelledby="hospital-title" tabindex="0">
-        <img src="hospital.svg" width="180" height="306" loading="lazy" alt="Map from Cambridge station down Hills Road to Addenbrooke's Hospital, with a line for every route.">
+        <img src="hospital.svg" width="180" height="166" loading="lazy" alt="Map of Addenbrooke's Hospital and the bottom of Hills Road, with a line for every route.">
       </div>
-      <p><a href="hospital.svg">Open the station and hospital on its own</a></p>
+      <p><a href="hospital.svg">Open the hospital on its own</a></p>
     </section>
   </main>
   <footer>
