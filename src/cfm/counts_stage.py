@@ -8,6 +8,7 @@ import pandas as pd
 
 from cfm.corrections import load_corrections
 from cfm.counts import (
+    Passes,
     call_positions,
     classify,
     empty_streets,
@@ -88,14 +89,13 @@ def _counted(
         lengths=streets.set_index('edge_id').geometry.length,
     )
     return classify(
-        counts=hourly_counts(
+        counts=hourly_counts(passes=Passes(
             chains=pd.read_parquet(build / 'chains.parquet'),
             times=pd.read_parquet(build / 'times.parquet'),
             positions=positions,
             patterns=patterns,
             routes=routes,
-            band=settings.lines.band,
-        ),
+        ), band=settings.lines.band),
         settings=settings.lines,
     )
 

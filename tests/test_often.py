@@ -10,6 +10,7 @@ from cfm.often import (
     list_calls,
     list_through,
     often,
+    often_then,
     route_words,
     through_problems,
 )
@@ -186,3 +187,25 @@ def test_through_problems() -> None:
         'poster.toml: no A:2 runs between Oak and Fir',
         'poster.toml has no stops for A:3',
     ]
+
+
+@pytest.mark.parametrize(
+    ('ways', 'words'),
+    [
+        ([range(0, 240, 20), range(5, 240, 20)], 'every 20 min'),
+        ([range(0, 240, 20), range(5, 240, 60)], 'every hour'),
+        ([range(0, 90, 20), range(0, 70, 20)], 'every 20 min until 20:00'),
+        ([[10, 70, 130], [20, 80, 140]], '3 buses'),
+        ([[10, 70, 130], [20]], '1–3 buses'),
+        ([[10], []], '1 bus, one way only'),
+        ([[10]], '1 bus'),
+        ([[-10, 240], [300]], 'no buses'),
+        ([[]], 'no buses'),
+    ],
+)
+def test_often_then(ways: Sequence[Sequence[int]], words: str) -> None:
+    """Only the buses from 19:00 to 23:00 are there, worse direction."""
+    assert often_then(
+        ways=[[68400 + 60 * minute for minute in way] for way in ways],
+        band=(19, 23),
+    ) == words

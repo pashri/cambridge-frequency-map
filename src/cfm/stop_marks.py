@@ -51,10 +51,13 @@ class StopMark(NamedTuple):
         Its name.
     dots : tuple[Dot, ...]
         A dot on each line that calls.
+    stops : tuple[str, ...]
+        Ids of its kerbs, sorted.
     """
 
     name: str
     dots: tuple[Dot, ...]
+    stops: tuple[str, ...] = ()
 
 
 class Kerb(NamedTuple):
@@ -70,12 +73,15 @@ class Kerb(NamedTuple):
         Where it is, in mm.
     route : str
         The route, as it is drawn.
+    kerb : str
+        Id of the kerb.
     """
 
     stop: int
     name: str
     point: Point
     route: str
+    kerb: str
 
 
 class Side(NamedTuple):
@@ -87,10 +93,13 @@ class Side(NamedTuple):
         The middle of its kerbs, in mm.
     routes : frozenset[str]
         Routes that call.
+    kerbs : frozenset[str]
+        Ids of its kerbs.
     """
 
     middle: Point
     routes: frozenset[str]
+    kerbs: frozenset[str]
 
 
 class Lines:
@@ -185,7 +194,7 @@ def place_stops(
                 side=side, lines=lines, reach=settings.reach * scale,
             )
             if clear.contains(Point(dot.x, dot.y))
-        ))
+        ), stops=tuple(sorted(side.kerbs)))
         for (_, name), found in sides.items()
         for side in _merged(sides=found, near=settings.side * scale)
     ]
@@ -266,7 +275,7 @@ def _kerbs(
         if frame.contains(point)
     }
     return [
-        Kerb(*places[stop], route)
+        Kerb(*places[stop], route, stop)
         for stop, route in pairs
         if stop in places
     ]
@@ -349,6 +358,7 @@ def _sides(
                 (kerb.point.x, kerb.point.y) for kerb in found[place]
             }),
             routes=frozenset(kerb.route for kerb in found[place]),
+            kerbs=frozenset(kerb.kerb for kerb in found[place]),
         ))
     return dict(sorted(sides.items())), sorted(set(problems))
 
@@ -382,7 +392,7 @@ def _merged(*, sides: Sequence[Side], near: float) -> list[Side]:
     Returns
     -------
     list[Side]
-        The busier ones, with the routes of those near them.
+        The busier ones, with the routes and kerbs of those near them.
     """
     kept: list[Side] = []
     for side in sides:
@@ -390,6 +400,7 @@ def _merged(*, sides: Sequence[Side], near: float) -> list[Side]:
             if other.middle.distance(side.middle) < near:
                 kept[place] = other._replace(
                     routes=other.routes | side.routes,
+                    kerbs=other.kerbs | side.kerbs,
                 )
                 break
         else:

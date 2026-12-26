@@ -395,7 +395,21 @@ def test_draw_writes_every_file(
     assert {path.name for path in out.glob('*.svg')} == {
         'map.svg', 'centre.svg', 'station.svg', 'hospital.svg',
         'network.svg', 'poster.svg',
+        *(
+            f'{view}-{band}.svg'
+            for view in ('map', 'centre', 'station', 'hospital')
+            for band in ('evening', 'saturday', 'sunday')
+        ),
     }
+    assert routes_drawn(path=out / 'map-evening.svg') == routes_drawn(
+        path=out / 'map.svg',
+    )
+    words = json.loads((out / 'web.json').read_text(encoding='utf-8'))
+    assert {
+        key
+        for route in words['routes'].values()
+        for key in route['stops']
+    } <= words['stops'].keys()
     counts = pd.read_parquet(tmp_path / 'build' / 'counts.parquet')
     patterns = pd.read_parquet(tmp_path / 'build' / 'patterns.parquet')
     assert counts['route'].nunique() < len(patterns)

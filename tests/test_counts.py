@@ -11,6 +11,7 @@ from cfm.counts import (
     COACH_ROUTE,
     RANK,
     Frequency,
+    Passes,
     call_positions,
     classify,
     empty_streets,
@@ -85,6 +86,7 @@ def count(
     times: pd.DataFrame,
     directions: Mapping[str, str],
     metres: Sequence[float] = (0, 1000),
+    days: Sequence[str] = WEEK[1:4],
 ) -> pd.DataFrame:
     """Count the buses of route ``R`` on each street.
 
@@ -98,6 +100,8 @@ def count(
         Direction of each pattern.
     metres : Sequence[float]
         Metres along the run of each stop, for every pattern.
+    days : Sequence[str]
+        Days whose mean is taken.
 
     Returns
     -------
@@ -107,7 +111,7 @@ def count(
     chains = pd.DataFrame(
         visits, columns=['pattern_id', 'street', 'begin', 'end'],
     ).assign(run=0, piece=0, forward=True)
-    return hourly_counts(
+    return hourly_counts(passes=Passes(
         chains=chains.assign(seq=range(len(chains))),
         times=times,
         positions=pd.DataFrame(
@@ -123,8 +127,7 @@ def count(
             'direction': list(directions.values()),
         }),
         routes=dict.fromkeys(directions, 'R'),
-        band=BAND,
-    )
+    ), band=BAND, days=days)
 
 
 @pytest.mark.parametrize(
@@ -290,6 +293,28 @@ def test_hourly_counts_days(
     )
     assert counts['hourly'].tolist() == pytest.approx([hourly])
     assert counts['weekdays'].tolist() == [weekdays]
+
+
+def test_hourly_counts_of_other_days() -> None:
+    """Only the days that are asked for count, and all of them equally."""
+    times = pd.concat([
+        buses_of(
+            pattern='P', times=[(clock(11, 0), clock(11, 10))] * 10,
+            days=['saturday'],
+        ),
+        buses_of(
+            pattern='P', times=[(clock(11, 0), clock(11, 10))] * 5,
+            days=['sunday'],
+        ),
+    ], ignore_index=True)
+    for days, hourly in (
+        (['saturday'], 2), (['sunday'], 1), (['saturday', 'sunday'], 1.5),
+    ):
+        found = count(
+            visits=[('P', 1, 0, 1000)], times=times, directions={'P': '0'},
+            days=days,
+        )
+        assert found['hourly'].tolist() == [pytest.approx(hourly)]
 
 
 def steps_of(

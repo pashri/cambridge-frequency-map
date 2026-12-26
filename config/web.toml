@@ -1,0 +1,37 @@
+# What the web page shows. Hours are of the day; after 24 is the next morning.
+
+[operators] # name by the code before the route's number
+SCCM = "Stagecoach East"
+WHIP = "Whippet"
+A2BR = "A2B Bus and Coach"
+TMSB = "Central Connect"
+SESX = "Stephensons of Essex"
+MYAL = "C G Myall & Son"
+
+[[time]] # the poster shows the first one, so it has the hours of map.toml
+name = "midday"
+title = "Midday"
+words = "weekdays, 10:00 to 15:00"
+days = ["tuesday", "wednesday", "thursday"]
+hours = [10, 15]
+
+[[time]]
+name = "evening"
+title = "Evening"
+words = "weekdays, 19:00 to 23:00"
+days = ["tuesday", "wednesday", "thursday"]
+hours = [19, 23]
+
+[[time]]
+name = "saturday"
+title = "Saturday"
+words = "Saturdays, 10:00 to 15:00"
+days = ["saturday"]
+hours = [10, 15]
+
+[[time]]
+name = "sunday"
+title = "Sunday"
+words = "Sundays, 10:00 to 15:00"
+days = ["sunday"]
+hours = [10, 15]

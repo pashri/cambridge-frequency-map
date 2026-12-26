@@ -43,6 +43,8 @@ from cfm.stages import input_problems, stage_record
 from cfm.streets import build_streets, load_graph
 from cfm.times import build_times
 from cfm.timetable import Timetable, load_shapes, load_timetable
+from cfm.web_settings import load_web
+from cfm.web_stage import SiteError, run_site
 from cfm.week import (
     WeekError,
     covers_week,
@@ -124,8 +126,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             case stage:
                 _run_stage(name=stage, data=args.data, config=args.config)
     except (
-        ConfigError, OrderError, PdfError, SourceError, TableError,
-        WeekError,
+        ConfigError, OrderError, PdfError, SiteError, SourceError,
+        TableError, WeekError,
     ) as error:
         logger.error('%s', error)
         return 1
@@ -185,6 +187,8 @@ def _run_stage(*, name: str, data: Path, config: Path) -> None:
             run_draw(data=data, config=config)
         case 'pdf':
             run_pdf(data=data, config=config)
+        case 'site':
+            run_site(data=data, site=Path('site'))
         case 'proof':
             _proof(data=data, config=config)
         case _:
@@ -234,8 +238,11 @@ def _parser() -> argparse.ArgumentParser:
     commands.add_parser(
         'counts', help='class every route by street from its midday buses',
     )
-    commands.add_parser('draw', help='draw the map, its insets and the poster')
+    commands.add_parser(
+        'draw', help='draw the map, its insets, the poster and the page\'s data',
+    )
     commands.add_parser('pdf', help='print the poster to a PDF')
+    commands.add_parser('site', help='copy everything into the page\'s folder')
     training = commands.add_parser(
         'trains',
         help='draw them with the trains an hour at each station, in a '
@@ -688,12 +695,13 @@ def _build(
         1 when a source has no copy at all after a download, and 0
         otherwise.
     """
-    load_settings(path=config / 'map.toml')
+    settings = load_settings(path=config / 'map.toml')
     load_terms(path=config / 'terms.toml')
     load_overrides(path=config / 'overrides.toml')
     load_corrections(path=config / 'layout.toml')
     load_labels(path=config / 'labels.toml')
     load_places(path=config / 'edge.toml')
+    load_web(path=config / 'web.toml', band=settings.lines.band)
     names = list(SourceName)
     if refresh and _fetch(store=data / 'sources', names=names):
         return 1

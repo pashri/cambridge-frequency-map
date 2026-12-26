@@ -445,7 +445,10 @@ def draw_stops(
     """
     group = add(parent, 'g', id='stops')
     for mark in marks:
-        stop = add(group, 'g', data_stop=mark.name)
+        stop = add(
+            group, 'g', data_stop=mark.name,
+            data_kerbs=' '.join(mark.stops) or None,
+        )
         for dot in mark.dots:
             thin = dot.width < settings.thin
             add(

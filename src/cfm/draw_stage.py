@@ -26,12 +26,15 @@ from cfm.poster import draw_poster
 from cfm.poster_parts import poster_parts
 from cfm.poster_settings import load_poster
 from cfm.railway import track_lines
+from cfm.ribbons import Cloth
 from cfm.settings import load_settings
 from cfm.signs import make_signs, sign_problems
 from cfm.sources import gtfs_problems
 from cfm.station_notes import draw_notes, main_rows, note_rows, place_notes
 from cfm.street_names import street_names
 from cfm.trains import count_trains, load_train_names
+from cfm.web_settings import load_web
+from cfm.web_stage import Laid, write_web
 
 DRAWINGS: Final[dict[str, str]] = {  # files by view
     'main': 'map.svg',
@@ -45,7 +48,7 @@ logger = logging.getLogger(__name__)
 
 
 def run_draw(*, data: Path, config: Path) -> None:
-    """Draw the map, its insets and the poster from the tables.
+    """Draw the map, its insets, the poster and what the web page needs.
 
     Parameters
     ----------
@@ -55,26 +58,35 @@ def run_draw(*, data: Path, config: Path) -> None:
     config : Path
         Folder of the map's settings and the corrections.
     """
-    inputs, corrections = _drawing_inputs(data=data, config=config)
+    inputs, corrections = drawing_inputs(data=data, config=config)
+    web = load_web(
+        path=config / 'web.toml', band=inputs.settings.lines.band,
+    )
     out = data / 'out'
     for old in (out / POSTER, (out / POSTER).with_suffix('.pdf')):
         old.unlink(missing_ok=True)
-    drawings = {}
-    for drawing in _drawings(inputs=inputs, corrections=corrections):
-        path = out / DRAWINGS[drawing.view.name]
-        write_svg(root=drawing.root, path=path)
-        logger.info('draw: wrote %s', path)
+    drawings, laid = {}, {}
+    for drawing in drawings_of(inputs=inputs, corrections=corrections):
+        name = DRAWINGS[drawing.view.name]
+        write_svg(root=drawing.root, path=out / name)
+        logger.info('draw: wrote %s', out / name)
         drawings[drawing.view.name] = drawing.view.sheet, drawing.root
+        laid[drawing.view.name] = Laid(
+            name, drawing.view.sheet, drawing.cloth, drawing.lettering,
+        )
     parts, problems = poster_parts(
         inputs=inputs,
         times=pd.read_parquet(data / 'build' / 'times.parquet'),
         words=load_poster(path=config / 'poster.toml'),
     )
-    root, unfit = draw_poster(drawings=drawings, parts=parts)
-    for problem in problems + unfit:
-        logger.warning('%s', problem)
-    write_svg(root=root, path=out / POSTER)
+    poster = draw_poster(drawings=drawings, parts=parts)
+    write_svg(root=poster[0], path=out / POSTER)
     logger.info('draw: wrote %s', out / POSTER)
+    problems += poster[1] + write_web(
+        data=data, laid=laid, inputs=inputs, parts=parts, web=web,
+    )
+    for problem in problems:
+        logger.warning('%s', problem)
 
 
 def run_pdf(*, data: Path, config: Path) -> None:
@@ -152,8 +164,8 @@ def run_trains(*, data: Path, config: Path, feed: Path) -> int:
         places=gpd.read_parquet(data / 'build' / 'places.parquet'),
         insets=(insets.centre, insets.station, insets.hospital),
     )
-    inputs, corrections = _drawing_inputs(data=data, config=config)
-    for drawing in _drawings(inputs=inputs, corrections=corrections):
+    inputs, corrections = drawing_inputs(data=data, config=config)
+    for drawing in drawings_of(inputs=inputs, corrections=corrections):
         draw_notes(parent=drawing.root, notes=place_notes(
             sheet=drawing.view.sheet, cover=drawing.cover,
             lettering=drawing.lettering,
@@ -175,6 +187,8 @@ class Drawing:
         What it shows.
     root : Element
         The root of its SVG.
+    cloth : Cloth
+        Its lines.
     lettering : Lettering
         What is over its lines.
     cover : Cover
@@ -183,11 +197,12 @@ class Drawing:
 
     view: View
     root: Element
+    cloth: Cloth
     lettering: Lettering
     cover: Cover
 
 
-def _drawing_inputs(
+def drawing_inputs(
     *, data: Path, config: Path,
 ) -> tuple[LabelInputs, Corrections]:
     """Load everything that the drawings need.
@@ -210,7 +225,7 @@ def _drawing_inputs(
     ), corrections
 
 
-def _drawings(
+def drawings_of(
     *, inputs: LabelInputs, corrections: Corrections,
 ) -> Iterator[Drawing]:
     """Make the map and its insets, and log their problems.
@@ -252,10 +267,13 @@ def _drawings(
             lettering=lettering,
             railway=inputs.railway,
         )
-        yield Drawing(view=view, root=root, lettering=lettering, cover=Cover(
-            sheet=view.sheet, cloth=cloth, marks=lettering.marks,
-            railway=inputs.railway,
-        ))
+        yield Drawing(
+            view=view, root=root, cloth=cloth, lettering=lettering,
+            cover=Cover(
+                sheet=view.sheet, cloth=cloth, marks=lettering.marks,
+                railway=inputs.railway,
+            ),
+        )
 
 
 def _label_inputs(

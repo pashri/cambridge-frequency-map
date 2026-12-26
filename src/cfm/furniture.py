@@ -397,7 +397,7 @@ def _distance(metres: int) -> str:
     return f'{metres} m' if metres % 1000 else f'{metres // 1000} km'
 
 
-def _day_in(*, text: str) -> date | None:
+def day_in(*, text: str) -> date | None:
     """Read the date that a version starts with.
 
     Parameters
@@ -435,8 +435,8 @@ def draw_credits(
     """
     left, top = at
     group = add(parent, 'g', id='credits', fill=PALE, font_size=CREDIT_TEXT)
-    extract = _day_in(text=week['extract_time'])
-    feed = _day_in(text=week['feed_version'])
+    extract = day_in(text=week['extract_time'])
+    feed = day_in(text=week['feed_version'])
     for number, words in enumerate(CREDITS):
         add(
             group, 'text',

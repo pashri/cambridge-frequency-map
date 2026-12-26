@@ -1,6 +1,6 @@
 """How often each route runs on each street, and its class there."""
 from collections.abc import Iterator, Mapping, Sequence
-from typing import Any, Final
+from typing import Any, Final, NamedTuple
 
 import numpy as np
 import pandas as pd
@@ -14,13 +14,13 @@ from cfm.network import PIECE_KEY, Network
 from cfm.settings import LineSettings
 
 __all__ = [
-    'COACH_ROUTE', 'RANK', 'Frequency', 'call_positions', 'classify',
+    'COACH_ROUTE', 'RANK', 'Frequency', 'Passes', 'call_positions', 'classify',
     'empty_streets', 'hourly_counts', 'route_keys', 'shared_problems',
     'tag_routes',
 ]
 
 COACH_ROUTE: Final[str] = 'coach'
-MEAN_DAYS: Final[list[str]] = ['tuesday', 'wednesday', 'thursday']
+MEAN_DAYS: Final[tuple[str, ...]] = ('tuesday', 'wednesday', 'thursday')
 WORKDAYS: Final[list[str]] = list(WEEKDAY_COLUMNS[:5])  # Monday to Friday
 RUN_KEY: Final[list[str]] = ['pattern_id', 'run']
 HOUR: Final[int] = 3600  # seconds
@@ -228,62 +228,80 @@ def _stop_places(
     return places
 
 
-def hourly_counts(
-    *,
-    chains: pd.DataFrame,
-    times: pd.DataFrame,
-    positions: pd.DataFrame,
-    patterns: pd.DataFrame,
-    routes: Mapping[str, str],
-    band: tuple[float, float],
-) -> pd.DataFrame:
-    """Count the buses an hour of each route on each street.
+class Passes(NamedTuple):
+    """The tables that buses are counted from.
 
-    Parameters
+    Attributes
     ----------
     chains : pd.DataFrame
         The streets that each pattern follows.
     times : pd.DataFrame
         The buses, with their time at each stop.
     positions : pd.DataFrame
-        Metres along the run of each call, from `call_positions`.
+        Metres along the run of each call.
     patterns : pd.DataFrame
         The stop patterns.
     routes : Mapping[str, str]
-        Route of each pattern, from `route_keys`.
+        Route of each pattern, as it is drawn.
+    """
+
+    chains: pd.DataFrame
+    times: pd.DataFrame
+    positions: pd.DataFrame
+    patterns: pd.DataFrame
+    routes: Mapping[str, str]
+
+
+def hourly_counts(
+    *,
+    passes: Passes,
+    band: tuple[float, float],
+    days: Sequence[str] = MEAN_DAYS,
+) -> pd.DataFrame:
+    """Count the buses an hour of each route on each street.
+
+    Parameters
+    ----------
+    passes : Passes
+        The buses and the streets.
     band : tuple[float, float]
         Hours of the day between which buses are counted.
+    days : Sequence[str]
+        Days whose mean is taken.
 
     Returns
     -------
     pd.DataFrame
         One row per street and route, sorted: ``street``, ``route``,
-        ``hourly`` (buses an hour in the busier direction, the mean of
-        Tuesday to Thursday) and ``weekdays`` (whether a bus uses the
+        ``hourly`` (buses an hour in the busier direction, the mean of the
+        days) and ``weekdays`` (whether a bus uses the
         street on each of Monday to Friday, at any time).
     """
     begin, end = band
-    passes = pd.concat(
-        _street_times(chains=chains, times=times, positions=positions),
+    found = pd.concat(
+        _street_times(
+            chains=passes.chains, times=passes.times,
+            positions=passes.positions,
+        ),
         ignore_index=True,
     ).merge(
-        patterns[['pattern_id', 'direction']],
+        passes.patterns[['pattern_id', 'direction']],
         on='pattern_id',
         validate='many_to_one',
     )
-    midday = passes['time'].between(
+    midday = found['time'].between(
         begin * HOUR, end * HOUR, inclusive='left',
     )
-    passes = passes.assign(
-        route=passes['pattern_id'].map(routes),
-        buses=passes[MEAN_DAYS].sum(axis=1).where(midday, 0),
+    found = found.assign(
+        route=found['pattern_id'].map(passes.routes),
+        buses=found[list(days)].sum(axis=1).where(midday, 0),
     )
     key = ['street', 'route']
-    buses = passes.groupby([*key, 'direction'])['buses'].sum()
+    buses = found.groupby([*key, 'direction'])['buses'].sum()
     return pd.DataFrame({
         'hourly': buses.groupby(key).max()
-        / (len(MEAN_DAYS) * (end - begin)),
-        'weekdays': passes.groupby(key)[WORKDAYS].any().all(axis=1),
+        / (len(days) * (end - begin)),
+        'weekdays': found.groupby(key)[WORKDAYS].any().all(axis=1),
     }).reset_index()
 
 
@@ -324,7 +342,7 @@ def _street_times(
             middles=rows['middle'].to_numpy(),
         )
         yield table.loc[
-            table.index.repeat(len(rows)), ['pattern_id', *WORKDAYS],
+            table.index.repeat(len(rows)), ['pattern_id', *WEEKDAY_COLUMNS],
         ].assign(
             street=np.tile(rows['street'], len(table)), time=found.ravel(),
         )

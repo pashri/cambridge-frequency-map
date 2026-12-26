@@ -246,6 +246,88 @@ def often(*, calls: pd.DataFrame, band: tuple[float, float]) -> str:
     hours = band[1] - band[0]
     if min(map(len, ways)) < hours:
         return _a_day(calls=calls, midday=max(map(len, ways)))
+    return _spaced(ways=ways, band=band)
+
+
+def often_then(
+    *, ways: Sequence[Sequence[float]], band: tuple[float, float],
+) -> str:
+    """Say how often the buses of a route run in one part of a day.
+
+    Parameters
+    ----------
+    ways : Sequence[Sequence[float]]
+        Their times that day in each direction, in seconds after midnight.
+    band : tuple[float, float]
+        The hours of the part.
+
+    Returns
+    -------
+    str
+        How many there are when there is less than one an hour, and the
+        time between them otherwise, in the direction with the longest
+        wait. The time of the last one is there when they stop early.
+    """
+    start, stop = (hour * HOUR for hour in band)
+    ways = [
+        sorted(time for time in times if start <= time < stop)
+        for times in ways
+    ]
+    sizes = sorted(map(len, ways))
+    if not any(sizes):
+        return 'no buses'
+    if sizes[0] >= band[1] - band[0]:
+        last = min(times[-1] for times in ways)
+        middle = max(float(np.median(np.diff(times))) for times in ways)
+        if stop - last <= HOLE * middle:
+            return _spaced(ways=ways, band=band)
+        early = _spaced(ways=ways, band=(
+            band[0], max(times[-1] for times in ways) / HOUR,
+        ))
+        return f'{early} until {clock(seconds=last)}'
+    if sizes[0] == sizes[-1] or not sizes[0]:
+        return f'{sizes[-1]} bus{"es" if sizes[-1] > 1 else ""}' + (
+            '' if sizes[0] else ', one way only'
+        )
+    return f'{sizes[0]}–{sizes[-1]} buses'
+
+
+def clock(*, seconds: float) -> str:
+    """Write a time of day.
+
+    Parameters
+    ----------
+    seconds : float
+        Seconds after midnight. A bus after the next midnight has more than
+        a day.
+
+    Returns
+    -------
+    str
+        Such as ``06:05``.
+    """
+    minutes = int(seconds) // 60
+    return f'{minutes // 60 % 24:02}:{minutes % 60:02}'
+
+
+def _spaced(
+    *, ways: Sequence[Sequence[float]], band: tuple[float, float],
+) -> str:
+    """Say the time between buses that run at least every hour or so.
+
+    Parameters
+    ----------
+    ways : Sequence[Sequence[float]]
+        Their times in each direction, in order, in seconds after midnight.
+    band : tuple[float, float]
+        The hours that they are from.
+
+    Returns
+    -------
+    str
+        The time in the direction with the longest wait, or how many an
+        hour there are when they are many and uneven.
+    """
     gaps = max(
         (_gaps(times=times, band=band) for times in ways), key=max,
     )
@@ -253,7 +335,7 @@ def often(*, calls: pd.DataFrame, band: tuple[float, float]) -> str:
     even = [gap for gap in gaps if abs(gap - middle) <= CLOSE]
     if len(even) >= EVEN * len(gaps) and max(gaps) <= HOLE * middle:
         return _every(gaps=even)
-    rate = min(map(len, ways)) / hours
+    rate = min(map(len, ways)) / (band[1] - band[0])
     if rate >= BUSY and max(gaps) <= LONGEST:
         return f'{rate:.0f} an hour, uneven'
     return f'every {min(gaps):.0f}–{max(gaps):.0f} min'
