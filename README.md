@@ -10,9 +10,10 @@ in the middle of a weekday, and lines on one street are side by side. Three
 insets at 1:10,000 show the city centre, the station and the hospital. Every line has tags with its
 route number, and the stops, the streets with buses and the places are marked.
 Each line that goes on past the edge has an arrow and the place it goes to. The
-A1 poster has the map, the insets and a list of every route.
-A proof sheet lists the
-routes whose streets need checking by eye.
+A1 poster has the map, the insets and a list of every route. The
+[web page](https://pashri.github.io/cambridge-frequency-map/) also has the
+evening, Saturday and Sunday, and says how often each route runs. A proof sheet
+lists the routes whose streets need checking by eye.
 
 Data goes in `data/`, which is not committed.
 
@@ -58,6 +59,9 @@ These files are in `config/`:
 - `layout.toml`: corrections to how the lines are laid out
 - `labels.toml`: sizes of the tags, the stops and the names, the routes whose
   tags have round ends, and districts that OpenStreetMap does not have
+- `poster.toml`: words of the poster, and the ends of each route
+- `edge.toml`: places that the lines go to past the edge
+- `web.toml`: times of day of the web page, and the names of the operators
 
 ### Correct a route
 
@@ -187,6 +191,18 @@ Then run `uv run cfm draw`.
   there: the arrow points into the map.
 
 Then run `uv run cfm draw`.
+
+### Change the times of the web page
+
+`config/web.toml` has:
+
+- `[[time]]`, a time of day to choose on the page: its `name` in file names, its
+  `title`, its days in words, the days to count, and the hours from and to. The
+  first is the one that the drawings have. Give the page an input for each, in
+  `site/index.html`.
+- `[operators]`, the name of each operator by its code.
+
+Then run `uv run cfm draw` and `uv run cfm site`.
 
 ## Sources
 
@@ -356,6 +372,14 @@ size to `data/out/`:
 - `hospital.svg`: the hospital inset
 - `poster.svg`: the map with the insets, the list of the routes and the key
 
+For the web page it also writes:
+
+- `map-evening.svg` and the like, for each drawing but the poster and each other
+  time of day in `web.toml`: only the parts that change. Nothing moves; the
+  lines, the stops and the tags change class.
+- `web.json`: how often each route runs at each time of day, when its first and
+  last buses leave, its stops, and the routes of each stop
+
 Each class has a line of its own colour and width, from `[lines]` in
 `config/map.toml`. The more frequent a line is, the nearer the top it is drawn.
 Rare lines are dashed. In the insets each route has its own line, but for the
@@ -418,6 +442,8 @@ and northing:
 - a route that leaves the map and has no place in `edge.toml`, and a place there
   whose route does not leave. Correct the file.
 - routes of two operators with the same tag. Add one of them to `rounded`.
+- an operator without a name in `web.toml`. Add it; the web page has its code
+  until then.
 
 ## PDF
 
@@ -480,11 +506,23 @@ uv run python scripts/make_fixtures.py buses
 ## Web page
 
 `site/` is the page at <https://pashri.github.io/cambridge-frequency-map/>. It
-is deployed when a push to `main` changes it. To put new drawings on it, copy
-them in, and correct the dates in `site/index.html`:
+is deployed when a push to `main` changes it. To put new drawings on it:
 
 ```sh
-cp data/out/{map,centre,station,hospital}.svg data/out/poster.pdf site/
+uv run cfm draw
+uv run cfm pdf
+uv run cfm site
+```
+
+The last copies the drawings, the poster and `web.json` to `site/`, and writes
+the dates of the data in `site/index.html`.
+
+The page needs no build. Its scripts are the modules in `site/`, and
+`map.js` starts them. Without them the page shows the drawings as pictures. To
+see it, serve the folder:
+
+```sh
+uv run python -m http.server --directory site
 ```
 
 ## Credits and licences
@@ -513,6 +551,7 @@ uv run pytest
 uv run mypy src tests scripts
 uv run pylint src tests scripts
 uv run isort --check src tests scripts
+node --test 'tests/web/*.test.js'
 ```
 
 With the sources of 2026-12-23 in `data/sources/`, check a whole build against
