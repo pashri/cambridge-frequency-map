@@ -9,6 +9,7 @@ normal week of term. The colour and the width of a line say how often buses run
 in the middle of a weekday, and lines on one street are side by side. Two insets
 at 1:10,000 show the city centre and the hospital. Every line has tags with its
 route number, and the stops, the streets with buses and the places are marked.
+Each line that goes on past the edge has an arrow and the place it goes to.
 A proof sheet lists the
 routes whose streets need checking by eye.
 
@@ -160,6 +161,16 @@ Sizes in `config/labels.toml` are in mm on the sheet, and `place`, `reach` and
   number. It tells two routes with the same number apart.
 - `[[district]]` adds the name of a part of the city. `name` is what it says,
   and `point` is the middle of it, as an easting and a northing.
+
+Then run `uv run cfm draw`.
+
+### Change the places at the edge
+
+`config/edge.toml` says where the lines go past the edge of the map.
+
+- `[to]` has a place for each route, by operator's code and number.
+- `[[coach]]` has the place of the coaches that leave within 500 m of `near`, an
+  easting and a northing.
 
 Then run `uv run cfm draw`.
 
@@ -331,7 +342,7 @@ size to `data/out/`:
 
 Each class has a line of its own colour and width, from `[lines]` in
 `config/map.toml`. The more frequent a line is, the nearer the top it is drawn.
-Rare lines are dashed. In the insets each route has its own line, but for the
+Rare lines are dashed, and coaches have dashes and dots. In the insets each route has its own line, but for the
 areas of `[[by_class]]`. On the main map each route has its own line until a
 street has too many for the width of `cap`; then the routes of a class share
 one.
@@ -340,6 +351,9 @@ The lines of a street are in the order that makes the fewest cross at the
 junctions. Short streets between wide bundles are made longer or left out, so
 near busy junctions the lines are a few mm from the street, and up to about
 14 mm in the insets.
+
+Under the lines are the railway, with its tracks drawn as one line, and a pale
+street with "Guided Busway" along it where the buses run on the guideway.
 
 Every line in a drawing has its class as its `class`, and its routes as its
 `data-routes`.
@@ -354,7 +368,10 @@ Over the lines are:
   that none runs on Sunday. A route that does not run every weekday has no
   letters.
 - names: the stations, the Park & Rides, the villages and the districts, and
-  every street with buses that has room for its name.
+  every street with buses that has room for its name. A station is a box across
+  the railway.
+- the edge, on the main map: an arrow for each line that leaves, and labels with
+  the tags of the routes and the place they go to
 
 The places of the tags and the names are worked out on each run, and none is
 over another. When there is no room for a tag or a name, it is left out.
@@ -379,7 +396,28 @@ and northing:
   apart with one name are told apart by an easting and a northing.
 - a name with a letter whose width is a guess. Check that it fits.
 - a route of `rounded` that is not in the timetable. Correct or remove it.
+- a route that leaves the map and has no place in `edge.toml`, and a place there
+  whose route does not leave. Correct the file.
 - routes of two operators with the same tag. Add one of them to `rounded`.
+
+## Trains
+
+```sh
+uv run cfm trains rail.zip
+```
+
+This draws the map and its insets again with a note at each station: the trains
+an hour between 10:00 and 15:00 on weekdays, by where they end. It needs a
+timetable of the trains as a GTFS zip that covers the week of the map. The
+drawings go in `data/out/private/`.
+
+Do not publish them: the licence of the train times is not settled. Nothing else
+that the commands write has a train time in it.
+
+A station that is in an inset has its note there, and not on the main map. A
+rate is rounded after those for one place are added, and one under half a train
+is left out. `config/trains.toml` has the code of each station, and how the note
+writes the names of the places.
 
 ## Proof sheet
 
