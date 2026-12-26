@@ -8,7 +8,7 @@ from xml.etree.ElementTree import Element
 import geopandas as gpd
 import pandas as pd
 import pytest
-from shapely import LineString, Point, box
+from shapely import LineString, Point, Polygon, box
 
 from cfm.corrections import Area, BusBox, Corrections, Join, Loop
 from cfm.drawing import CREDIT, Tables
@@ -55,6 +55,7 @@ CORRECTIONS: Final[Corrections] = Corrections(
 )
 LETTERING: Final[Lettering] = Lettering(
     marks=(), signs={}, tags=(), places=(), streets=(), spots=(), stations=(),
+        busway=(Polygon(), Polygon()),
     labels=load_labels(
         path=Path(__file__).parents[1] / 'config' / 'labels.toml',
     ),

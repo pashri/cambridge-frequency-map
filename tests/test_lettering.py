@@ -6,7 +6,7 @@ from xml.etree.ElementTree import Element
 
 import numpy as np
 import pytest
-from shapely import LineString, Point
+from shapely import LineString, Point, Polygon
 
 from cfm.frequency import Frequency
 from cfm.label_settings import LabelSettings, load_labels
@@ -195,6 +195,7 @@ def test_draw_names(labels: LabelSettings) -> None:
     draw_names(parent=root, defs=defs, lettering=Lettering(
         marks=(), signs={}, tags=(), labels=labels, spots=(Point(5, 10),),
         stations=(),
+        busway=(Polygon(), Polygon()),
         places=(
             Placed(name_of(place), 0),  # type: ignore[arg-type]
             Placed(name_of(PlaceName(  # type: ignore[arg-type]

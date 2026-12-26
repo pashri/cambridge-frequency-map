@@ -8,7 +8,9 @@ from xml.etree.ElementTree import Element
 import numpy as np
 import shapely
 from shapely import LineString, Point, Polygon
+from shapely.geometry.base import BaseGeometry
 
+from cfm.busway import casing
 from cfm.cover import Cover
 from cfm.drawing import BASELINE, DOT, INK, WHITE, Tables
 from cfm.elements import add, path_data
@@ -30,7 +32,7 @@ from cfm.settings import LineSettings, Settings
 from cfm.sheet import Sheet
 from cfm.signs import LETTER_GAP, ROUND_ENDS, Sign
 from cfm.stop_marks import StopMark, place_stops
-from cfm.street_names import StreetName, street_items
+from cfm.street_names import Named, StreetName, street_items
 from cfm.tags import Tag, tag_items
 from cfm.typeface import text_width, unknown_letters
 
@@ -77,6 +79,8 @@ class Lettering:
         The dots of the Park & Rides, in mm.
     stations : tuple[Station, ...]
         The stations.
+    busway : tuple[BaseGeometry, BaseGeometry]
+        The edge and the white of the street under the lines on the Busway.
     labels : LabelSettings
         Sizes of everything.
     """
@@ -88,6 +92,7 @@ class Lettering:
     streets: tuple[Placed[StreetName], ...]
     spots: tuple[Point, ...]
     stations: tuple[Station, ...]
+    busway: tuple[BaseGeometry, BaseGeometry]
     labels: LabelSettings
 
 
@@ -109,6 +114,8 @@ class LabelInputs:
         The map's settings.
     railway : Sequence[LineString]
         The railway in metres.
+    names : Named
+        The names along each street.
     """
 
     layout: LayoutTables
@@ -116,7 +123,8 @@ class LabelInputs:
     signs: Mapping[str, Sign]
     labels: LabelSettings
     settings: Settings
-    railway: Sequence[LineString] = ()
+    railway: Sequence[LineString]
+    names: Named
 
 
 def letter_view(
@@ -175,6 +183,12 @@ def letter_view(
         streets=_of_kind(kind=StreetName, placed=placed),
         spots=tuple(spots),
         stations=tuple(stations),
+        busway=casing(
+            sheet=view.sheet,
+            cloth=cloth,
+            network=inputs.layout.network,
+            names=inputs.names,
+        ),
         labels=labels,
     ), [f'{view.name}: {problem}' for problem in problems]
 
@@ -205,7 +219,9 @@ def _items(
         The tags, the names of the places and those of the streets.
     """
     labels = inputs.labels
-    cover = Cover(sheet=view.sheet, cloth=cloth, marks=marks)
+    cover = Cover(
+        sheet=view.sheet, cloth=cloth, marks=marks, railway=inputs.railway,
+    )
     return [
         *tag_items(
             view=view,
@@ -231,7 +247,7 @@ def _items(
             view=view,
             cloth=cloth,
             layout=inputs.layout,
-            tables=inputs.tables,
+            names=inputs.names,
             cover=cover,
             settings=labels.names,
         ),

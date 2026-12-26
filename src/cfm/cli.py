@@ -45,6 +45,7 @@ from cfm.sheet import grown
 from cfm.signs import make_signs, sign_problems
 from cfm.sources import SourceError, SourceName, adopt, fetch, latest
 from cfm.stages import input_problems, stage_record
+from cfm.street_names import street_names
 from cfm.streets import build_streets, load_graph
 from cfm.times import build_times
 from cfm.timetable import Timetable, load_shapes, load_timetable
@@ -713,6 +714,7 @@ def _label_inputs(
         labels=labels,
         settings=settings,
         railway=track_lines(base=tables.base, settings=settings.network),
+        names=street_names(network=layout.network, tables=tables),
     )
 
 

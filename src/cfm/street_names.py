@@ -18,13 +18,15 @@ from cfm.cover import Cover
 from cfm.drawing import Tables
 from cfm.frequency import Frequency
 from cfm.label_settings import NameSettings
+from cfm.network import Network
 from cfm.placing import Item
 from cfm.plan import LayoutTables, View
 from cfm.ribbons import Cloth
 from cfm.sheet import Sheet
 from cfm.typeface import text_width
 
-BUSWAY: Final[str] = 'Cambridgeshire Guided Busway'
+GUIDED: Final[str] = 'Guided Busway'
+CASING: Final[float] = 0.62  # mm from its lines to its edge
 
 SAMPLE: Final[float] = 20  # metres between the places a street is looked up
 NEAR: Final[float] = 30  # metres from a merged street to its own streets
@@ -66,9 +68,11 @@ BASELINE: Final[float] = 0.36  # of the size, from the middle of the letters
 OUT_COST: Final[float] = 0.45  # of each mm from the middle of the street
 LINE_COST: Final[float] = 4  # of each mm of line covered
 BEND_COST: Final[float] = 3  # of each radian
+RAIL_COST: Final[float] = 1.5  # of each mm of railway covered
 DOT_COST: Final[float] = 0.5  # of each stop covered by a letter
 
 type Array = NDArray[np.float64]
+type Named = Mapping[int, Sequence[tuple[str, LineString]]]
 
 
 class StreetName(NamedTuple):
@@ -148,7 +152,7 @@ def street_items(
     view: View,
     cloth: Cloth,
     layout: LayoutTables,
-    tables: Tables,
+    names: Named,
     cover: Cover,
     settings: NameSettings,
 ) -> list[Item[StreetName]]:
@@ -162,8 +166,8 @@ def street_items(
         Its lines.
     layout : LayoutTables
         The merged streets, and how many buses use them.
-    tables : Tables
-        The streets with their names, and the paths of the buses.
+    names : Named
+        The names along each street, from `street_names`.
     cover : Cover
         What a name would hide.
     settings : NameSettings
@@ -173,7 +177,8 @@ def street_items(
     -------
     list[Item[StreetName]]
         The names, the busiest streets first. One whose street is too short
-        has no positions, and one whose street is very long is there twice.
+        has no positions, one whose street is very long is there twice, and
+        that of the Busway is there again and again.
     """
     main = view.name == 'main'
     writer = Writer(
@@ -185,7 +190,7 @@ def street_items(
             sheet=view.sheet,
             layout=layout,
             halves=_halves(cloth=cloth),
-            names=_street_names(layout=layout, tables=tables),
+            names=names,
         )).items(),
         key=lambda item: (-item[1].traffic, item[0]),
     )):
@@ -197,7 +202,9 @@ def street_items(
             writer=writer,
             least=LEAST[main],
         )
-        for again in range(1 + (main and _is_long(lines=lines))):
+        for again in range(_times(
+            name=stretch.name, lines=lines, main=main,
+        )):
             items.append(_item(
                 name=stretch.name,
                 title=title,
@@ -207,20 +214,27 @@ def street_items(
     return items
 
 
-def _is_long(*, lines: Sequence[LineString]) -> bool:
-    """Decide if a street is long enough to be named twice.
+def _times(*, name: str, lines: Sequence[LineString], main: bool) -> int:
+    """Count how many times to name a street.
 
     Parameters
     ----------
+    name : str
+        Its name.
     lines : Sequence[LineString]
         The street in mm.
+    main : bool
+        Whether this is the main map.
 
     Returns
     -------
-    bool
-        Whether one of its lines is.
+    int
+        How many times.
     """
-    return max(line.length for line in lines) > TWICE
+    longest = max(line.length for line in lines)
+    if name == GUIDED:
+        return 1 + int(longest / APART[0])
+    return 1 + (main and longest > TWICE)
 
 
 def _spots(
@@ -315,21 +329,19 @@ def _halves(*, cloth: Cloth) -> dict[int, float]:
     return dict(halves)
 
 
-def _street_names(
-    *, layout: LayoutTables, tables: Tables,
-) -> dict[int, list[tuple[str, LineString]]]:
+def street_names(*, network: Network, tables: Tables) -> Named:
     """Look up the names along each merged street.
 
     Parameters
     ----------
-    layout : LayoutTables
+    network : Network
         The merged streets.
     tables : Tables
         The streets with their names, and the paths of the buses.
 
     Returns
     -------
-    dict[int, list[tuple[str, LineString]]]
+    Named
         The names along each and the stretch that has each, in metres.
     """
     buses = tables.patterns.loc[~tables.patterns['coach'], 'pattern_id']
@@ -338,12 +350,13 @@ def _street_names(
     ]
     edges = tables.streets[tables.streets['edge_id'].isin(used)]
     names = [
-        name if isinstance(name, str) else '' for name in edges['name']
+        _shown_name(name=name, kind=kind)
+        for name, kind in zip(edges['name'], edges['kind'], strict=True)
     ]
     lines = list(edges.geometry)
     tree = STRtree(lines)
     found = {}
-    for number, street in layout.network.streets.items():
+    for number, street in network.streets.items():
         line = street.line
         count = max(int(line.length / SAMPLE), 1)
         part = line.length / count
@@ -360,9 +373,31 @@ def _street_names(
             for name, group in groupby(along, key=itemgetter(1))
             for places in ([place for place, _ in group],)
             for first, last in ((places[0], places[-1]),)
-            if name and name != BUSWAY
+            if name
         ]
     return found
+
+
+def _shown_name(*, name: object, kind: str) -> str:
+    """Name a street as the map does.
+
+    Parameters
+    ----------
+    name : object
+        Its name in the data. Anything but text is no name.
+    kind : str
+        Its kind.
+
+    Returns
+    -------
+    str
+        The name. The parts of the Busway that are plain road have none.
+    """
+    if kind == 'bus_guideway':
+        return GUIDED
+    if not isinstance(name, str) or name.endswith(GUIDED):
+        return ''
+    return name
 
 
 def _name_at(
@@ -432,7 +467,7 @@ def _stretches(
     sheet: Sheet,
     layout: LayoutTables,
     halves: Mapping[int, float],
-    names: Mapping[int, Sequence[tuple[str, LineString]]],
+    names: Named,
 ) -> list[Stretch]:
     """List the stretches of each street on the sheet.
 
@@ -444,7 +479,7 @@ def _stretches(
         How many buses use each merged street.
     halves : Mapping[int, float]
         Half the width of the bundle on each, in mm.
-    names : Mapping[int, Sequence[tuple[str, LineString]]]
+    names : Named
         The names along each.
 
     Returns
@@ -640,7 +675,10 @@ class Writer:
         for line in lines:
             for letters in self._along(name=name, line=line):
                 for side in (1, -1):
-                    spot = self._beside(letters=letters, side=side, half=half)
+                    spot = self._beside(
+                        letters=letters, side=side, half=half,
+                        guided=name == GUIDED,
+                    )
                     if spot is not None:
                         yield spot
 
@@ -681,7 +719,7 @@ class Writer:
                     yield letters
 
     def _beside(
-        self, *, letters: Letters, side: int, half: float,
+        self, *, letters: Letters, side: int, half: float, guided: bool,
     ) -> Spot | None:
         """Move a name off its street until it is clear of the lines.
 
@@ -693,6 +731,8 @@ class Writer:
             1 for below, and -1 for above.
         half : float
             Half the width of the bundle in mm.
+        guided : bool
+            Whether to stay off the edge of the Busway too.
 
         Returns
         -------
@@ -705,7 +745,10 @@ class Writer:
             rects = np.tile(points, 2) + room
             hidden = sum(
                 self.cover.lines(
-                    kind=kind, rects=rects, grow=LINE_GAP,
+                    kind=kind, rects=rects, grow=(
+                        self.cover.widths.get(kind, 0) / 2 + CASING
+                        if guided else LINE_GAP
+                    ),
                 ).sum()
                 for kind in Frequency
             )
@@ -717,6 +760,7 @@ class Writer:
                 LineString(points + letters.downs * BASELINE * self.size),
                 rects,
                 OUT_COST * out + LINE_COST * hidden + BEND_COST * letters.bend
+                + RAIL_COST * self.cover.rail(rects=rects).sum()
                 + DOT_COST * self.cover.dots(rects=rects).sum(),
             )
         return None

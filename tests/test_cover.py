@@ -48,7 +48,14 @@ def _cover() -> Cover:
         marks=[StopMark(name='Stop', dots=(
             Dot(x=25, y=50, kind=Frequency.FEW, width=0.5),
         ))],
+        railway=[LineString([(600, 0), (600, 1000)])],
     )
+
+
+def test_cover_rail(cover: Cover) -> None:
+    """The railway is measured apart from the lines."""
+    rects = np.array([[55., 48, 65, 52], [23, 48, 27, 52]])
+    assert cover.rail(rects=rects) == pytest.approx([4.8, 0], abs=0.3)
 
 
 def test_cover_lines(cover: Cover) -> None:

@@ -6,6 +6,7 @@ from typing import Final
 import numpy as np
 import shapely
 from numpy.typing import NDArray
+from shapely import LineString
 
 from cfm.frequency import Frequency
 from cfm.ribbons import Cloth
@@ -16,6 +17,7 @@ CELL: Final[float] = 0.2  # mm, side of a square of the tables
 STEP: Final[float] = 0.1  # mm between the points that a line is made of
 SIDE: Final[float] = 0.4  # of its width that a line reaches to each side
 BEND_SIDE: Final[float] = 0.24  # mm that a bend reaches to each side
+RAIL_SIDE: Final[float] = 0.4  # mm that the rails reach to each side
 DOT_SIDE: Final[float] = 0.2  # mm that a dot reaches to each side
 
 type Rects = NDArray[np.float64]  # left, top, right and bottom in mm
@@ -23,7 +25,7 @@ type Table = NDArray[np.float64]
 
 
 class Cover:
-    """The lines, bends and stops of a drawing, to measure in rectangles.
+    """The lines, bends, stops and railway of a drawing, to measure in rectangles.
 
     Parameters
     ----------
@@ -33,10 +35,17 @@ class Cover:
         The lines on it.
     marks : Sequence[StopMark]
         The stops on it.
+    railway : Sequence[LineString]
+        The railway in metres.
     """
 
     def __init__(
-        self, *, sheet: Sheet, cloth: Cloth, marks: Sequence[StopMark],
+        self,
+        *,
+        sheet: Sheet,
+        cloth: Cloth,
+        marks: Sequence[StopMark],
+        railway: Sequence[LineString] = (),
     ) -> None:
         """Add up the length of line from the top left to each square."""
         left, top, right, bottom = sheet.frame
@@ -57,6 +66,13 @@ class Cover:
             kind: self._table(points=np.concatenate(found))
             for kind, found in points.items()
         }
+        self._rail = self._table(points=np.concatenate([
+            np.empty((0, 3)),
+            *(
+                _points(line=sheet.to_paper(geometry=line))
+                for line in railway
+            ),
+        ]))
         self._bends = self._table(points=np.concatenate(bends))
         self._dots = self._table(points=np.array(
             [(dot.x, dot.y, 1.0) for mark in marks for dot in mark.dots],
@@ -104,6 +120,21 @@ class Cover:
             The length in mm for each.
         """
         return self._sum(table=self._bends, rects=rects, grow=BEND_SIDE)
+
+    def rail(self, *, rects: Rects) -> NDArray[np.float64]:
+        """Measure the railway in each rectangle.
+
+        Parameters
+        ----------
+        rects : Rects
+            The rectangles.
+
+        Returns
+        -------
+        NDArray[np.float64]
+            The length in mm for each.
+        """
+        return self._sum(table=self._rail, rects=rects, grow=RAIL_SIDE)
 
     def dots(self, *, rects: Rects) -> NDArray[np.float64]:
         """Count the dots of the stops in each rectangle.
@@ -175,12 +206,12 @@ class Cover:
         )
 
 
-def _points(*, line: shapely.LineString) -> Table:
+def _points(*, line: LineString) -> Table:
     """Make points along a line.
 
     Parameters
     ----------
-    line : shapely.LineString
+    line : LineString
         The line in mm.
 
     Returns

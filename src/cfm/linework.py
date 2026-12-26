@@ -9,6 +9,7 @@ import shapely
 from shapely import LineString, Point
 
 from cfm.basemap import Layer
+from cfm.busway import draw_busway
 from cfm.corrections import Corrections
 from cfm.drawing import BASELINE, INK, WHITE, Tables, draw_page, draw_places
 from cfm.elements import add, path_data
@@ -68,6 +69,7 @@ def draw_map(
         sheet=sheet, base=base[base['layer'] != Layer.RAIL],
     )
     draw_railway(parent=content, sheet=sheet, lines=railway)
+    draw_busway(parent=content, shapes=lettering.busway)
     draw_ribbons(parent=content, cloth=cloth, settings=settings)
     draw_stops(
         parent=content,

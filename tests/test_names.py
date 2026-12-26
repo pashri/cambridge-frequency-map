@@ -21,7 +21,7 @@ from cfm.placing import Item
 from cfm.plan import LayoutTables, View
 from cfm.ribbons import Cloth, Ribbon
 from cfm.sheet import Sheet
-from cfm.street_names import StreetName, street_items
+from cfm.street_names import StreetName, street_items, street_names
 
 LABELS: Final[LabelSettings] = load_labels(
     path=Path(__file__).parents[1] / 'config' / 'labels.toml',
@@ -316,7 +316,8 @@ def _find(
         )
         found: dict[str, list[Item[StreetName]]] = {}
         for item in street_items(
-            view=VIEW, cloth=cloth, layout=layout, tables=tables,
+            view=VIEW, cloth=cloth, layout=layout,
+            names=street_names(network=network, tables=tables),
             cover=Cover(sheet=VIEW.sheet, cloth=cloth, marks=[]),
             settings=LABELS.names,
         ):
@@ -410,15 +411,33 @@ def test_street_items_gap_in_a_street(
 def test_street_items_only_streets_with_buses(
     find: Callable[..., dict[str, list[Item[StreetName]]]],
 ) -> None:
-    """Streets of coaches and the Busway are not named."""
+    """Streets of coaches are not named."""
     assert not find(
         (50, 50), (130, 50), lines={'M11': [(50, 50), (130, 50)]},
         coaches=['M11'],
     )
+
+
+def test_street_items_busway(
+    find: Callable[..., dict[str, list[Item[StreetName]]]],
+) -> None:
+    """The Busway is named again and again, clear of the street's edge."""
+    items = find(
+        (10, 50), (290, 50), lines={'old': [(10, 50), (290, 50)]},
+        called={'old': 'Cambridgeshire Guided Busway'},
+        kinds={'old': 'bus_guideway'},
+    )['Guided Busway']
+    assert len(items) == 3
+    assert items[0].apart[0] == 110
+    away = shapely.distance(
+        shapely.box(*np.concatenate(items[0].rects).T),
+        LineString([(10, 50), (290, 50)]),
+    )
+    assert away.min() > 1
     assert not find(
         (50, 50), (130, 50), lines={
             'Cambridgeshire Guided Busway': [(50, 50), (130, 50)],
-        }, kinds={'Cambridgeshire Guided Busway': 'bus_guideway'},
+        },
     )
 
 
