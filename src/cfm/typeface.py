@@ -16,7 +16,7 @@ BOLD: Final[tuple[int, ...]] = (
     722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611,  # N-Z
 )
 DIGIT: Final[int] = 556
-SIGNS: Final[str] = " '&-.,()/"
+SIGNS: Final[str] = " '&-.,()/–:;·©"
 WIDTHS: Final[Mapping[bool, Mapping[str, int]]] = {  # thousandths of the
     # size, by whether the type is bold; the italic is as wide as the regular
     bold: {
@@ -25,8 +25,14 @@ WIDTHS: Final[Mapping[bool, Mapping[str, int]]] = {  # thousandths of the
         **dict(zip(SIGNS, signs, strict=True)),
     }
     for bold, letters, signs in (
-        (False, REGULAR, (278, 191, 667, 333, 278, 278, 333, 333, 278)),
-        (True, BOLD, (278, 238, 722, 333, 278, 278, 333, 333, 278)),
+        (False, REGULAR, (
+            278, 191, 667, 333, 278, 278, 333, 333, 278, 556, 278, 278, 278,
+            737,
+        )),
+        (True, BOLD, (
+            278, 238, 722, 333, 278, 278, 333, 333, 278, 556, 333, 333, 278,
+            737,
+        )),
     )
 }
 UNKNOWN: Final[int] = 600  # thousandths of the size

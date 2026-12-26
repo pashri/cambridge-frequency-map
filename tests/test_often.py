@@ -1,0 +1,143 @@
+"""Tests for saying how often a route runs."""
+from collections.abc import Sequence
+from typing import Final
+
+import pandas as pd
+import pytest
+
+from cfm.gtfs import WEEKDAY_COLUMNS
+from cfm.often import list_calls, often, route_words
+
+DAYS: Final[tuple[str, ...]] = WEEKDAY_COLUMNS[:5]
+BAND: Final[tuple[float, float]] = (10, 15)
+THRESHOLDS: Final[tuple[float, float, float]] = (4, 2, 1)
+
+
+def calls_of(
+    *minutes: float, days: Sequence[str] = DAYS, route: str = 'A:1',
+) -> pd.DataFrame:
+    """List buses at one stop.
+
+    Parameters
+    ----------
+    *minutes : float
+        When each is there, in minutes after ten.
+    days : Sequence[str]
+        When they run.
+    route : str
+        Their route.
+
+    Returns
+    -------
+    pd.DataFrame
+        The calls.
+    """
+    return pd.DataFrame([
+        {
+            'route': route, 'direction': '0', 'stop_id': 'S',
+            'time': 36000 + 60 * minute,
+            **{day: day in days for day in WEEKDAY_COLUMNS},
+        }
+        for minute in minutes
+    ])
+
+
+@pytest.mark.parametrize(
+    ('minutes', 'words'),
+    [
+        (range(0, 300, 10), 'every 10 min'),
+        (range(5, 300, 12), 'every 12 min'),
+        ([0, 14, 30, 44, 60, 74, 90, 104, 120, 134, 150], 'every 15 min'),
+        (range(0, 300, 60), 'every hour'),
+        ([0, 57, 117, 177, 237, 297], 'every hour'),
+        ([0, 65, 135, 201, 269], 'every 67 min'),
+        ([0, 40, 80, 150, 220, 290], 'every 40–70 min'),
+        ([4 * (n % 2) + 24 * (n // 2) for n in range(25)],
+         '5 an hour, uneven'),
+        ([0, 8, 40, 48, *range(68, 300, 20)], 'every 20 min'),
+        ([0, 90, 180, 240], '4 a day'),
+        ([30], '1 a day'),
+        ([-120, 30], '2 a day'),
+        ([*range(-240, -40, 20), 30, 200], '12 a day, 2 at midday'),
+        ([*range(-240, -40, 20)], '10 a day, none at midday'),
+        ([-60], '1 a day'),
+    ],
+)
+def test_often(minutes: Sequence[float], words: str) -> None:
+    """The words fit the gaps between the buses at midday."""
+    assert often(calls=calls_of(*minutes), band=BAND) == words
+
+
+@pytest.mark.parametrize(
+    ('days', 'words'),
+    [
+        (['tuesday'], 'Tue only'),
+        (['sunday'], 'Sun only'),
+        (['thursday', 'saturday'], 'Thu and Sat only'),
+        (['tuesday', 'wednesday', 'friday'], 'Tue, Wed and Fri only'),
+    ],
+)
+def test_often_some_days(days: list[str], words: str) -> None:
+    """A route that does not run every weekday has its days."""
+    assert often(calls=calls_of(30, 60, days=days), band=BAND) == words
+
+
+def test_often_days_differ() -> None:
+    """A route with more buses on some days has the least and the most."""
+    calls = pd.concat([calls_of(0, 100, 200), calls_of(50, days=['friday'])])
+    assert often(calls=calls, band=BAND) == '3–4 a day'
+
+
+def test_often_busiest_stop_and_direction() -> None:
+    """Only the busiest stop in its busier direction counts."""
+    calls = pd.concat([
+        calls_of(*range(0, 300, 30)),
+        calls_of(*range(5, 300, 60)).assign(direction='1'),
+        calls_of(*range(5, 300, 60)).assign(stop_id='T'),
+    ])
+    assert often(calls=calls, band=BAND) == 'every 30 min'
+
+
+def test_route_words_shared_line() -> None:
+    """Routes that make a better line together are worded together."""
+    calls = pd.concat([
+        calls_of(*range(0, 300, 30), route='A:U1'),
+        calls_of(*range(15, 300, 30), route='A:U2'),
+        calls_of(*range(0, 300, 60), route='A:13A'),
+        calls_of(30, 270, route='A:13'),
+        calls_of(*range(0, 300, 20), route='A:4'),
+    ])
+    assert route_words(
+        calls=calls, band=BAND, thresholds=THRESHOLDS,
+        lines={
+            'A:U1': 'A:U1', 'A:U2': 'A:U1', 'A:13A': 'A:13A',
+            'A:13': 'A:13A', 'A:4': 'A:4',
+        },
+    ) == {
+        'A:U1': 'every 15 min with U2', 'A:U2': 'every 15 min with U1',
+        'A:13A': 'every hour', 'A:13': 'every 30–60 min with 13A',
+        'A:4': 'every 20 min',
+    }
+
+
+def test_list_calls() -> None:
+    """A bus is once at each stop inside, and not where it only arrives."""
+    patterns = pd.DataFrame({
+        'pattern_id': ['P', 'C'], 'direction': ['0', '0'],
+        'stops': [['S', 'T', 'S', 'OUT', 'T'], ['S', 'T']],
+    })
+    times = pd.DataFrame({
+        'pattern_id': ['P', 'P', 'C'],
+        'times': [
+            [1., float('nan'), 3., 4., 5.], [11., 12., 13., 14., 15.],
+            [1., 2.],
+        ],
+        **dict.fromkeys(WEEKDAY_COLUMNS, True),
+    })
+    calls = list_calls(
+        patterns=patterns, times=times, inside={'S', 'T'},
+        routes={'P': 'A:1', 'C': 'coach'},
+    )
+    assert calls[['route', 'stop_id', 'time']].values.tolist() == [
+        ['A:1', 'S', 1], ['A:1', 'S', 11], ['A:1', 'T', 12],
+    ]
