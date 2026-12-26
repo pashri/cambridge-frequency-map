@@ -102,7 +102,7 @@ ul {
 .hourly { --line: 4px solid #f08a24; }
 .few { --line: 3px solid #4fa3a0; }
 .rare { --line: 3px dashed #9c9c94; }
-.coach { --line: 2px solid #5b5b5b; }
+.coach { --line: 3px dashed #1467b8; }
 
 .notes {
   display: grid;

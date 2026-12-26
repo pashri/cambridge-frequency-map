@@ -25,7 +25,7 @@ type Table = NDArray[np.float64]
 
 
 class Cover:
-    """The lines, bends, stops and railway of a drawing, to measure in rectangles.
+    """The lines, bends, stops and railway of a drawing, to measure.
 
     Parameters
     ----------

@@ -274,7 +274,7 @@ def test_lay_strands_do_not_overlap(
         ('A',), ('B',), ('C',), ('D',), ('E',),
     ]
     assert [ribbon.width for ribbon in cloth.ribbons] == [
-        0.4, 1.5, 0.5, 1.05, 0.35,
+        0.4, 1.5, 0.5, 1.05, 0.7,
     ]
     heights = [ribbon.line.centroid.y for ribbon in cloth.ribbons]
     assert np.diff(heights) == pytest.approx(
@@ -284,7 +284,7 @@ def test_lay_strands_do_not_overlap(
         ],
         abs=0.01,
     )
-    outer = heights[0] - 0.4 / 2, heights[-1] + 0.35 / 2
+    outer = heights[0] - 0.4 / 2, heights[-1] + 0.7 / 2
     assert sum(outer) / 2 == pytest.approx(100, abs=0.01)
 
 
@@ -622,7 +622,7 @@ def test_lay_bend_takes_the_lesser_class(
         links={0: (((1, 'regular'), (2, 'coach')),)},
     )
     bend = cloth.ribbons[-1]
-    assert (bend.kind, bend.width, bend.routes) == (COACH, 0.35, ('B', 'C'))
+    assert (bend.kind, bend.width, bend.routes) == (COACH, 0.7, ('B', 'C'))
 
 
 def test_lay_tips(make_network: NetworkMaker, lay_on: Layer) -> None:

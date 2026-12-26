@@ -97,7 +97,7 @@ regular = 1.05
 hourly = 0.7
 few = 0.5
 rare = 0.4
-coach = 0.35
+coach = 0.7
 
 [lines.colours]
 frequent = "#40106E"
@@ -105,7 +105,7 @@ regular = "#C2316B"
 hourly = "#F08A24"
 few = "#4FA3A0"
 rare = "#9C9C94"
-coach = "#5B5B5B"
+coach = "#1467B8"
 
 [insets]
 scale = 10000
