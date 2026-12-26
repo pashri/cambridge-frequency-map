@@ -14,8 +14,9 @@ from cfm.busway import casing
 from cfm.cover import Cover
 from cfm.drawing import BASELINE, DOT, INK, WHITE, Tables
 from cfm.elements import add, path_data
-from cfm.frequency import Frequency
+from cfm.exits import EdgePlaces, exit_problems
 from cfm.label_settings import LabelSettings, StopMarkSettings, TagSettings
+from cfm.margin import Edge, edge_of
 from cfm.names import (
     LINE,
     SUBURB,
@@ -30,21 +31,13 @@ from cfm.railway import Station, place_stations
 from cfm.ribbons import Cloth
 from cfm.settings import LineSettings, Settings
 from cfm.sheet import Sheet
-from cfm.signs import LETTER_GAP, ROUND_ENDS, Sign
+from cfm.signs import Sign
 from cfm.stop_marks import StopMark, place_stops
 from cfm.street_names import Named, StreetName, street_items
+from cfm.tag_drawing import draw_tag
 from cfm.tags import Tag, tag_items
-from cfm.typeface import text_width, unknown_letters
+from cfm.typeface import unknown_letters
 
-SOLID: Final[Mapping[Frequency, str]] = {  # colour of the text on a tag that
-    # is filled with the colour of its class
-    Frequency.FREQUENT: WHITE,
-    Frequency.REGULAR: WHITE,
-    Frequency.HOURLY: INK,
-}
-SOLID_EDGE: Final[float] = 0.19  # mm of white round a filled tag
-LINE_EDGE: Final[float] = 0.27  # mm of colour round a white tag
-HALO: Final[float] = 0.15  # mm of white round the colour
 NAME_HALO: Final[Mapping[str, object]] = {  # white round a name
     'stroke': WHITE,
     'stroke_width': 0.7,  # mm, both sides together
@@ -81,6 +74,8 @@ class Lettering:
         The stations.
     busway : tuple[BaseGeometry, BaseGeometry]
         The edge and the white of the street under the lines on the Busway.
+    edge : Edge | None
+        What goes in the margin. None for an inset.
     labels : LabelSettings
         Sizes of everything.
     """
@@ -93,6 +88,7 @@ class Lettering:
     spots: tuple[Point, ...]
     stations: tuple[Station, ...]
     busway: tuple[BaseGeometry, BaseGeometry]
+    edge: Edge | None
     labels: LabelSettings
 
 
@@ -116,6 +112,8 @@ class LabelInputs:
         The railway in metres.
     names : Named
         The names along each street.
+    places : EdgePlaces
+        Where the lines go past the edge of the map.
     """
 
     layout: LayoutTables
@@ -125,6 +123,7 @@ class LabelInputs:
     settings: Settings
     railway: Sequence[LineString]
     names: Named
+    places: EdgePlaces
 
 
 def letter_view(
@@ -175,6 +174,11 @@ def letter_view(
         left=[item for item in left if isinstance(item.thing, Tag)],
     )
     problems += name_problems(placed=placed, left=left)
+    edge = _edge(view=view, cloth=cloth, inputs=inputs)
+    if edge:
+        problems += exit_problems(
+            sheet=view.sheet, exits=edge.exits, places=inputs.places,
+        )
     return Lettering(
         marks=tuple(marks),
         signs=inputs.signs,
@@ -189,8 +193,37 @@ def letter_view(
             network=inputs.layout.network,
             names=inputs.names,
         ),
+        edge=edge,
         labels=labels,
     ), [f'{view.name}: {problem}' for problem in problems]
+
+
+def _edge(*, view: View, cloth: Cloth, inputs: LabelInputs) -> Edge | None:
+    """Lay out the margin of the main map.
+
+    Parameters
+    ----------
+    view : View
+        The drawing.
+    cloth : Cloth
+        Its lines.
+    inputs : LabelInputs
+        What to make it from.
+
+    Returns
+    -------
+    Edge | None
+        The margin, or None for an inset.
+    """
+    if view.name != 'main':
+        return None
+    return edge_of(
+        sheet=view.sheet,
+        cloth=cloth,
+        places=inputs.places,
+        signs=inputs.signs,
+        settings=inputs.labels.tags,
+    )
 
 
 def _items(
@@ -553,108 +586,11 @@ def draw_tags(
         for route, rect in zip(
             tags.item.thing.routes, tags.rects().tolist(), strict=True,
         ):
-            tag = add(group, 'g', class_='tag', data_route=route)
-            sign = signs[route]
-            _draw_plate(
-                parent=tag,
+            draw_tag(
+                parent=group,
+                route=route,
                 rect=rect,
-                corner=(
-                    settings.height / 2 if sign.rounded else settings.corner
-                ),
-                colour=lines.colours[kind],
-                solid=kind in SOLID,
+                sign=signs[route],
+                kind=kind,
+                sizes=(settings, lines),
             )
-            _draw_sign(
-                parent=tag,
-                rect=rect,
-                sign=sign,
-                settings=settings,
-                ink=SOLID.get(kind, INK),
-            )
-
-
-def _draw_plate(
-    *,
-    parent: Element,
-    rect: Sequence[float],
-    corner: float,
-    colour: str,
-    solid: bool,
-) -> None:
-    """Draw a tag without its text.
-
-    Parameters
-    ----------
-    parent : Element
-        The element to draw into.
-    rect : Sequence[float]
-        Left, top, right and bottom in mm.
-    corner : float
-        Radius of the corners in mm.
-    colour : str
-        Colour of the class.
-    solid : bool
-        Whether it is filled with the colour, or white with an edge of it.
-    """
-    left, top, right, bottom = rect
-    grows = (SOLID_EDGE / 2,) if solid else (HALO, -LINE_EDGE / 2)
-    for grow in grows:
-        edged = solid or grow < 0
-        add(
-            parent,
-            'rect',
-            x=left - grow,
-            y=top - grow,
-            width=right - left + 2 * grow,
-            height=bottom - top + 2 * grow,
-            rx=corner + grow,
-            fill=colour if solid else WHITE,
-            stroke=(WHITE if solid else colour) if edged else None,
-            stroke_width=(
-                (SOLID_EDGE if solid else LINE_EDGE) if edged else None
-            ),
-        )
-
-
-def _draw_sign(
-    *,
-    parent: Element,
-    rect: Sequence[float],
-    sign: Sign,
-    settings: TagSettings,
-    ink: str,
-) -> None:
-    """Write the number and the letters of a tag.
-
-    Parameters
-    ----------
-    parent : Element
-        The element to draw into.
-    rect : Sequence[float]
-        Left, top, right and bottom of the tag in mm.
-    sign : Sign
-        What it says.
-    settings : TagSettings
-        Sizes of the type.
-    ink : str
-        Colour of the text.
-    """
-    left, top, _, bottom = rect
-    across = left + settings.pad + (ROUND_ENDS / 2 if sign.rounded else 0)
-    down = (top + bottom) / 2 + BASELINE * settings.number
-    add(
-        parent, 'text', sign.number, x=across, y=down,
-        font_size=settings.number, fill=ink,
-    )
-    if sign.letters:
-        add(
-            parent,
-            'text',
-            sign.letters,
-            x=across + LETTER_GAP + text_width(
-                text=sign.number, size=settings.number, bold=True,
-            ),
-            y=down - settings.lift,
-            font_size=settings.letters,
-            fill=ink,
-        )

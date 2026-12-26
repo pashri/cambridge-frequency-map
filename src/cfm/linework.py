@@ -15,6 +15,7 @@ from cfm.drawing import BASELINE, INK, WHITE, Tables, draw_page, draw_places
 from cfm.elements import add, path_data
 from cfm.frequency import Frequency
 from cfm.lettering import Lettering, draw_names, draw_stops, draw_tags
+from cfm.margin import depth, draw_edge
 from cfm.network import Network
 from cfm.railway import draw_railway, draw_stations
 from cfm.ribbons import LEADING, TYPE, Cloth
@@ -70,7 +71,9 @@ def draw_map(
     """
     base = tables.base
     root, content = draw_page(
-        sheet=sheet, base=base[base['layer'] != Layer.RAIL],
+        sheet=sheet,
+        base=base[base['layer'] != Layer.RAIL],
+        drop=depth(sheet=sheet, edge=lettering.edge) if lettering.edge else 0,
     )
     draw_railway(parent=content, sheet=sheet, lines=railway)
     draw_busway(parent=content, shapes=lettering.busway)
@@ -93,6 +96,15 @@ def draw_map(
         settings=lettering.labels.tags,
         lines=settings,
     )
+    if lettering.edge:
+        draw_edge(
+            parent=root,
+            sheet=sheet,
+            edge=lettering.edge,
+            signs=lettering.signs,
+            settings=lettering.labels.tags,
+            lines=settings,
+        )
     return root
 
 

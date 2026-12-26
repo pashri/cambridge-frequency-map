@@ -17,6 +17,7 @@ from cfm.corrections import SharedRoute, load_corrections
 from cfm.counts import route_keys, tag_routes
 from cfm.counts_stage import run_counts
 from cfm.drawing import TableError, load_drawable, write_svg
+from cfm.exits import load_places
 from cfm.gtfs import feed_version
 from cfm.label_settings import load_labels
 from cfm.lettering import LabelInputs, letter_view
@@ -715,6 +716,7 @@ def _label_inputs(
         settings=settings,
         railway=track_lines(base=tables.base, settings=settings.network),
         names=street_names(network=layout.network, tables=tables),
+        places=load_places(path=config / 'edge.toml'),
     )
 
 
@@ -796,6 +798,7 @@ def _build(
     load_overrides(path=config / 'overrides.toml')
     load_corrections(path=config / 'layout.toml')
     load_labels(path=config / 'labels.toml')
+    load_places(path=config / 'edge.toml')
     names = list(SourceName)
     if refresh and _fetch(store=data / 'sources', names=names):
         return 1

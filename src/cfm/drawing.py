@@ -274,7 +274,7 @@ def draw_base(
 
 
 def draw_page(
-    *, sheet: Sheet, base: gpd.GeoDataFrame,
+    *, sheet: Sheet, base: gpd.GeoDataFrame, drop: float = 0,
 ) -> tuple[Element, Element]:
     """Start a drawing with the base map and the credit.
 
@@ -284,6 +284,8 @@ def draw_page(
         The sheet.
     base : gpd.GeoDataFrame
         Layers of the base map.
+    drop : float
+        Depth in mm of what is between the map and the credit.
 
     Returns
     -------
@@ -304,7 +306,7 @@ def draw_page(
     draw_base(parent=content, sheet=sheet, base=base)
     left, _, _, bottom = sheet.frame
     add(
-        root, 'text', CREDIT, x=left, y=bottom + CREDIT_DROP,
+        root, 'text', CREDIT, x=left, y=bottom + drop + CREDIT_DROP,
         font_size=NAME_SIZE, fill=INK,
     )
     return root, content

@@ -77,6 +77,23 @@ def make_signs(
     return signs
 
 
+def coach_sign(*, settings: TagSettings) -> Sign:
+    """Write the tag of the coaches.
+
+    Parameters
+    ----------
+    settings : TagSettings
+        Sizes of the tags.
+
+    Returns
+    -------
+    Sign
+        The tag.
+    """
+    width = _width(number=COACH_ROUTE, letters='', settings=settings)
+    return Sign(COACH_ROUTE, '', True, width + ROUND_ENDS)
+
+
 def sign_problems(
     *, signs: Mapping[str, Sign], settings: TagSettings,
 ) -> list[str]:

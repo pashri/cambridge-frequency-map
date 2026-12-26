@@ -27,11 +27,12 @@ from cfm.sources import SOURCES, SourceName
 CONFIG: Final[Path] = Path(__file__).parents[1] / 'config'
 CONFIG_FILES: Final[tuple[str, ...]] = (
     'map.toml', 'terms.toml', 'overrides.toml', 'layout.toml', 'labels.toml',
+    'edge.toml',
 )
 
 
 def other_warnings(*, caplog: pytest.LogCaptureFixture) -> list[str]:
-    """List the warnings that are not about names without room.
+    """List the warnings but those about names and the edge of the map.
 
     Parameters
     ----------
@@ -46,7 +47,7 @@ def other_warnings(*, caplog: pytest.LogCaptureFixture) -> list[str]:
     return [
         warning
         for warning in warnings_in(caplog=caplog)
-        if 'no room to name' not in warning
+        if 'no room to name' not in warning and 'edge.toml' not in warning
     ]
 
 

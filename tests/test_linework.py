@@ -56,6 +56,7 @@ CORRECTIONS: Final[Corrections] = Corrections(
 LETTERING: Final[Lettering] = Lettering(
     marks=(), signs={}, tags=(), places=(), streets=(), spots=(), stations=(),
         busway=(Polygon(), Polygon()),
+        edge=None,
     labels=load_labels(
         path=Path(__file__).parents[1] / 'config' / 'labels.toml',
     ),

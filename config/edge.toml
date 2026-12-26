@@ -1,0 +1,57 @@
+# Where the lines go past the edge of the map
+
+[to] # by route: the place that the label at the edge names
+"SCCM:4" = "Cambourne"
+"SCCM:5" = "Longstanton"
+"SCCM:7" = "Saffron Walden"
+"SCCM:8" = "Cottenham"
+"SCCM:8A" = "Rampton"
+"SCCM:13" = "Haverhill"
+"SCCM:13A" = "Haverhill"
+"SCCM:X13" = "Haverhill"
+"SCCM:905" = "Bedford"
+"SCCM:A" = "St Ives"
+"SCCM:B" = "Huntingdon"
+"SCCM:PR1" = "Dry Drayton"
+"SCCM:PR2" = "Stetchworth"
+"SCCM:PR5" = "Landbeach"
+"SCCM:T4" = "Newmarket"
+"WHIP:18" = "St Neots"
+"WHIP:18A" = "Cambourne"
+"WHIP:T1" = "Huntingdon"
+"WHIP:X2" = "Huntingdon"
+"WHIP:X3" = "Huntingdon"
+"A2BR:7A" = "Fowlmere"
+"A2BR:9" = "Littleport"
+"A2BR:16A" = "Great Thurlow"
+"A2BR:17" = "Guilden Morden"
+"A2BR:18" = "Newmarket"
+"A2BR:26" = "Royston"
+"A2BR:75" = "Orwell"
+"A2BR:110" = "Ely"
+"A2BR:132" = "Saffron Walden"
+"A2BR:T5" = "Soham"
+"A2BR:X75" = "Biggleswade"
+"SESX:8" = "Papworth"
+"SESX:12" = "Newmarket"
+"TMSB:100" = "Landbeach"
+
+[[coach]] # where the coaches that leave near a point go
+near = [539500, 263145]
+to = "Birmingham"
+
+[[coach]]
+near = [539500, 259470]
+to = "Birmingham"
+
+[[coach]]
+near = [542510, 250900]
+to = "London, Heathrow & Luton"
+
+[[coach]]
+near = [544605, 250900]
+to = "Stansted, Heathrow & Gatwick"
+
+[[coach]]
+near = [553000, 259980]
+to = "Norwich"
