@@ -26,9 +26,7 @@ CLOSED: Final[float] = 0.05  # mm between the ends of a run that is a ring
 TINY: Final[float] = 1e-9  # mm; a shorter move has no direction
 AWAY: Final[float] = 3  # mm that a dashed line stays clear once it starts
 FINE: Final[float] = 0.05  # mm between the places where a fork is measured
-DASHED: Final[frozenset[Frequency]] = frozenset({
-    Frequency.RARE, Frequency.COACH,
-})
+DASHED: Final[frozenset[Frequency]] = frozenset({Frequency.RARE})
 
 type Side = tuple[int, int]  # ribbon, and 0 for its start or 1 for its end
 type Stretch = tuple[float, float, tuple[str, ...]]  # start and stop in mm

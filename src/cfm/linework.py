@@ -1,6 +1,6 @@
 """The lines of the map, and the page to check the network."""
 from collections import defaultdict
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Iterator, Sequence
 from typing import Final
 from xml.etree.ElementTree import Element
 
@@ -13,20 +13,16 @@ from cfm.busway import draw_busway
 from cfm.corrections import Corrections
 from cfm.drawing import BASELINE, INK, WHITE, Tables, draw_page, draw_places
 from cfm.elements import add, path_data
-from cfm.frequency import Frequency
 from cfm.lettering import Lettering, draw_names, draw_stops, draw_tags
 from cfm.margin import depth, draw_edge
 from cfm.network import Network
 from cfm.railway import draw_railway, draw_stations
 from cfm.ribbons import LEADING, TYPE, Cloth
-from cfm.runs import Run, make_runs
+from cfm.runs import DASHED, Run, make_runs
 from cfm.settings import LineSettings
 from cfm.sheet import Sheet
 
-DASHES: Final[Mapping[Frequency, str]] = {  # mm
-    Frequency.RARE: '1.1 0.5',
-    Frequency.COACH: '2.4 0.7 0.5 0.7',
-}
+DASH: Final[str] = '1.1 0.5'  # mm
 BOX_EDGE: Final[float] = 0.45  # mm
 
 USED: Final[tuple[str, float]] = ('#6F6F6F', 0.15)  # width in mm
@@ -157,7 +153,7 @@ def _draw_run(*, parent: Element, run: Run, colour: str) -> None:
     colour : str
         Its colour.
     """
-    dashes = DASHES.get(run.kind)
+    dashed = run.kind in DASHED
     for part in run.parts:
         add(
             parent,
@@ -168,8 +164,8 @@ def _draw_run(*, parent: Element, run: Run, colour: str) -> None:
             fill='none',
             stroke=colour,
             stroke_width=run.width,
-            stroke_dasharray=dashes,
-            stroke_dashoffset=part.offset if dashes else None,
+            stroke_dasharray=DASH if dashed else None,
+            stroke_dashoffset=part.offset if dashed else None,
         )
 
 

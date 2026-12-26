@@ -102,16 +102,12 @@ ul {
 .hourly { --line: 4px solid #f08a24; }
 .few { --line: 3px solid #4fa3a0; }
 .rare { --line: 3px dashed #9c9c94; }
-.key .coach::before,
+.coach { --line: 2px solid #5b5b5b; }
+
 .key .railway::before,
 .key .busway::before {
   box-sizing: border-box;
-  height: 3px;
   border: 0;
-}
-
-.key .coach::before {
-  background: repeating-linear-gradient(90deg, #1467b8 0 10px, #fff 10px 13px, #1467b8 13px 15px, #fff 15px 18px);
 }
 
 .key .railway::before {

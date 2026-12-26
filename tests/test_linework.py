@@ -329,10 +329,10 @@ def test_draw_ribbons_order_and_attributes(
         'SCCM:1', 'SCCM:1', 'SCCM:1 SCCM:2',
     ]
     assert [path.get('stroke') for path in paths[1::2]] == [
-        '#1467B8', '#9C9C94', '#40106E',
+        '#5B5B5B', '#9C9C94', '#40106E',
     ]
     assert [path.get('stroke-dasharray') for path in paths[1::2]] == [
-        '2.4 0.7 0.5 0.7', '1.1 0.5', None,
+        None, '1.1 0.5', None,
     ]
     assert {path.get('fill') for path in paths[::2]} == {'#FFFFFF'}
     assert paths[-1].get('d') == 'M100 100L120 100'
@@ -341,21 +341,18 @@ def test_draw_ribbons_order_and_attributes(
     assert {float(number) for number in numbers[1::2]} == {99.3, 100.7}
 
 
-@pytest.mark.parametrize('kind', [Frequency.RARE, Frequency.COACH])
-def test_draw_ribbons_dashes_run_on(
-    map_settings: Settings, kind: Frequency,
-) -> None:
-    """Where the routes of a dashed line change, its dashes go on."""
+def test_draw_ribbons_dashes_run_on(map_settings: Settings) -> None:
+    """Where the routes of a rare line change, its dashes go on."""
     long = ribbon(
-        kind=kind, line=LineString([(0, 0), (10, 0)]), street=1,
+        kind=Frequency.RARE, line=LineString([(0, 0), (10, 0)]), street=1,
         routes=('A', 'B'),
     )
     after = ribbon(
-        kind=kind, line=LineString([(12, 0), (20, 0)]), street=2,
+        kind=Frequency.RARE, line=LineString([(12, 0), (20, 0)]), street=2,
     )
     bend = Ribbon(
         tips=(long.tips[1], after.tips[0]),
-        kind=kind,
+        kind=Frequency.RARE,
         routes=after.routes,
         line=LineString([(10, 0), (12, 0)]),
         width=1,
