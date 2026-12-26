@@ -6,13 +6,15 @@ from xml.etree.ElementTree import Element
 
 import geopandas as gpd
 import shapely
-from shapely import Point
+from shapely import LineString, Point
 
+from cfm.basemap import Layer
 from cfm.corrections import Corrections
 from cfm.drawing import BASELINE, INK, WHITE, Tables, draw_page, draw_places
 from cfm.elements import add, path_data
 from cfm.lettering import Lettering, draw_names, draw_stops, draw_tags
 from cfm.network import Network
+from cfm.railway import draw_railway, draw_stations
 from cfm.ribbons import LEADING, TYPE, Cloth
 from cfm.runs import DASHED, Run, make_runs
 from cfm.settings import LineSettings
@@ -37,6 +39,7 @@ def draw_map(
     cloth: Cloth,
     settings: LineSettings,
     lettering: Lettering,
+    railway: Sequence[LineString] = (),
 ) -> Element:
     """Draw the lines over the base map.
 
@@ -52,13 +55,19 @@ def draw_map(
         Colour of each class.
     lettering : Lettering
         What goes over the lines.
+    railway : Sequence[LineString]
+        The railway in metres.
 
     Returns
     -------
     Element
         The root of the SVG, whose unit is 1 mm.
     """
-    root, content = draw_page(sheet=sheet, base=tables.base)
+    base = tables.base
+    root, content = draw_page(
+        sheet=sheet, base=base[base['layer'] != Layer.RAIL],
+    )
+    draw_railway(parent=content, sheet=sheet, lines=railway)
     draw_ribbons(parent=content, cloth=cloth, settings=settings)
     draw_stops(
         parent=content,
@@ -67,6 +76,7 @@ def draw_map(
         lines=settings,
     )
     draw_boxes(parent=content, cloth=cloth)
+    draw_stations(parent=content, stations=lettering.stations)
     defs = root.find('defs')
     assert defs is not None
     draw_names(parent=content, defs=defs, lettering=lettering)

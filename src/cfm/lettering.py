@@ -14,10 +14,17 @@ from cfm.drawing import BASELINE, DOT, INK, WHITE, Tables
 from cfm.elements import add, path_data
 from cfm.frequency import Frequency
 from cfm.label_settings import LabelSettings, StopMarkSettings, TagSettings
-from cfm.names import LINE, SUBURB, PlaceName, place_items, station_points
+from cfm.names import (
+    LINE,
+    SUBURB,
+    PlaceName,
+    park_and_ride_points,
+    place_items,
+)
 from cfm.pieces import find_pieces, in_order, shown_routes
 from cfm.placing import Item, Placed, place
 from cfm.plan import LayoutTables, View
+from cfm.railway import Station, place_stations
 from cfm.ribbons import Cloth
 from cfm.settings import LineSettings, Settings
 from cfm.sheet import Sheet
@@ -45,7 +52,7 @@ NAME_HALO: Final[Mapping[str, object]] = {  # white round a name
 STREET_INK: Final[str] = '#3A3A3A'
 DISTRICT_INK: Final[str] = '#5A5A55'
 SPARE: Final[float] = 6  # mm of line past each end of a street's name
-SPOT_EDGE: Final[float] = 0.4  # mm of white round the dot of a station
+SPOT_EDGE: Final[float] = 0.4  # mm of white round the dot of a Park & Ride
 SPOT_ROOM: Final[float] = 0.7  # mm from its middle that is kept clear
 SHOWN: Final[float] = 1  # mm of line in the frame for a route to need a tag
 
@@ -67,7 +74,9 @@ class Lettering:
     streets : tuple[Placed[StreetName], ...]
         The names of the streets.
     spots : tuple[Point, ...]
-        The dots of the stations and the Park & Rides, in mm.
+        The dots of the Park & Rides, in mm.
+    stations : tuple[Station, ...]
+        The stations.
     labels : LabelSettings
         Sizes of everything.
     """
@@ -78,6 +87,7 @@ class Lettering:
     places: tuple[Placed[PlaceName], ...]
     streets: tuple[Placed[StreetName], ...]
     spots: tuple[Point, ...]
+    stations: tuple[Station, ...]
     labels: LabelSettings
 
 
@@ -97,6 +107,8 @@ class LabelInputs:
         Sizes of everything.
     settings : Settings
         The map's settings.
+    railway : Sequence[LineString]
+        The railway in metres.
     """
 
     layout: LayoutTables
@@ -104,6 +116,7 @@ class LabelInputs:
     signs: Mapping[str, Sign]
     labels: LabelSettings
     settings: Settings
+    railway: Sequence[LineString] = ()
 
 
 def letter_view(
@@ -134,11 +147,16 @@ def letter_view(
         routes=inputs.layout.routes,
         settings=labels.stops,
     )
-    spots = station_points(sheet=view.sheet, places=inputs.tables.places)
+    places = inputs.tables.places
+    spots = park_and_ride_points(sheet=view.sheet, places=places)
+    stations = place_stations(
+        sheet=view.sheet, places=places, lines=inputs.railway,
+    )
     placed, left = place(
         items=_items(view=view, cloth=cloth, marks=marks, inputs=inputs),
         reserved=np.array([
-            spot.buffer(SPOT_ROOM).bounds for spot in spots
+            *(spot.buffer(SPOT_ROOM).bounds for spot in spots),
+            *(station.outline.bounds for station in stations),
         ]).reshape((-1, 4)),
     )
     tags = _of_kind(kind=Tag, placed=placed)
@@ -156,6 +174,7 @@ def letter_view(
         places=_of_kind(kind=PlaceName, placed=placed),
         streets=_of_kind(kind=StreetName, placed=placed),
         spots=tuple(spots),
+        stations=tuple(stations),
         labels=labels,
     ), [f'{view.name}: {problem}' for problem in problems]
 

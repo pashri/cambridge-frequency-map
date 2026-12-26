@@ -14,7 +14,7 @@ from cfm.cover import Cover
 from cfm.drawing import Tables
 from cfm.frequency import Frequency
 from cfm.label_settings import LabelSettings, load_labels
-from cfm.names import PlaceName, place_items, station_points
+from cfm.names import PlaceName, park_and_ride_points, place_items
 from cfm.network import Network
 from cfm.osm import GRID
 from cfm.placing import Item
@@ -212,12 +212,13 @@ def test_place_items_districts() -> None:
     assert [item.thing.name for item in items] == ['Arbury']
 
 
-def test_station_points() -> None:
-    """Only stations and Park & Rides on the sheet have a dot."""
-    assert station_points(sheet=VIEW.sheet, places=places_of(
+def test_park_and_ride_points() -> None:
+    """Only Park & Rides on the sheet have a dot."""
+    assert park_and_ride_points(sheet=VIEW.sheet, places=places_of(
         ('station', 'Shelford', (100, 20)), ('village', 'Coton', (50, 20)),
         ('park_and_ride', 'Milton Park & Ride', (400, 20)),
-    )) == [Point(100, 20)]
+        ('park_and_ride', 'Madingley Road Park & Ride', (70, 20)),
+    )) == [Point(70, 20)]
 
 
 def streets_of(

@@ -37,6 +37,7 @@ from cfm.paths import (
 from cfm.patterns import build_patterns
 from cfm.plan import LayoutTables, plan_view, views
 from cfm.proof import write_proof
+from cfm.railway import track_lines
 from cfm.records import recording
 from cfm.relations import Check, check_path, read_relations, run_edges
 from cfm.settings import Settings, load_settings
@@ -669,6 +670,7 @@ def _draw(*, data: Path, config: Path) -> None:
             cloth=cloth,
             settings=settings.lines,
             lettering=lettering,
+            railway=inputs.railway,
         )
         write_svg(root=root, path=path)
         logger.info('draw: wrote %s', path)
@@ -710,6 +712,7 @@ def _label_inputs(
         ),
         labels=labels,
         settings=settings,
+        railway=track_lines(base=tables.base, settings=settings.network),
     )
 
 

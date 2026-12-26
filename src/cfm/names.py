@@ -87,8 +87,10 @@ class Spot(NamedTuple):
     cost: float
 
 
-def station_points(*, sheet: Sheet, places: gpd.GeoDataFrame) -> list[Point]:
-    """Find the dots of the stations and the Park & Rides.
+def park_and_ride_points(
+    *, sheet: Sheet, places: gpd.GeoDataFrame,
+) -> list[Point]:
+    """Find the dots of the Park & Rides.
 
     Parameters
     ----------
@@ -107,7 +109,7 @@ def station_points(*, sheet: Sheet, places: gpd.GeoDataFrame) -> list[Point]:
         for kind, _, point in _shown(sheet=sheet, places=zip(
             places['kind'], places['name'], places.geometry, strict=True,
         ))
-        if kind in DOT_KINDS
+        if kind == 'park_and_ride'
     ]
 
 

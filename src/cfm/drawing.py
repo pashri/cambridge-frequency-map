@@ -265,11 +265,12 @@ def draw_base(
     _draw_lines(
         parent=add(parent, 'g', id='streets'), paths=paths, styles=STREETS,
     )
-    _draw_lines(
-        parent=add(parent, 'g', id=Layer.RAIL),
-        paths=paths,
-        styles={Layer.RAIL: RAIL},
-    )
+    if Layer.RAIL in paths:
+        _draw_lines(
+            parent=add(parent, 'g', id=Layer.RAIL),
+            paths=paths,
+            styles={Layer.RAIL: RAIL},
+        )
 
 
 def draw_page(

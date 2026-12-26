@@ -194,6 +194,7 @@ def test_draw_names(labels: LabelSettings) -> None:
     )
     draw_names(parent=root, defs=defs, lettering=Lettering(
         marks=(), signs={}, tags=(), labels=labels, spots=(Point(5, 10),),
+        stations=(),
         places=(
             Placed(name_of(place), 0),  # type: ignore[arg-type]
             Placed(name_of(PlaceName(  # type: ignore[arg-type]
