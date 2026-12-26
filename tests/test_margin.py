@@ -5,9 +5,10 @@ from typing import Final
 from xml.etree.ElementTree import Element
 
 import pytest
-from shapely import LineString
+from shapely import LineString, Point
 
-from cfm.exits import EdgePlaces, Side
+from cfm.counts import COACH_ROUTE
+from cfm.exits import CoachPlace, EdgePlaces, Side
 from cfm.frequency import Frequency
 from cfm.label_settings import TagSettings, load_labels
 from cfm.margin import Edge, depth, draw_edge, edge_of
@@ -27,7 +28,10 @@ SIGNS: Final[dict[str, Sign]] = {
     f'A:{number}': Sign(str(number), '', False, 3) for number in range(1, 10)
 }
 PLACES: Final[EdgePlaces] = EdgePlaces(
-    to={'A:1': 'Ely', 'A:2': 'Ely', 'A:3': 'Newmarket'}, coaches=(),
+    to={'A:1': 'Ely', 'A:2': 'Ely', 'A:3': 'Newmarket'},
+    coaches=(
+        CoachPlace(near=Point(2000, 1200), place='Rugby', arrives=True),
+    ),
 )
 
 
@@ -152,3 +156,16 @@ def test_draw_edge(side: Side, arrow: str, map_settings: Settings) -> None:
     assert (path.get('d'), path.get('fill')) == (arrow, '#C2316B')
     assert [text.text for text in root.iter('text')] == ['to Ely', '1']
     assert next(root.iter('rect')).get('stroke') == '#6F6F6F'
+
+
+def test_draw_edge_where_coaches_only_arrive(map_settings: Settings) -> None:
+    """The arrow points into the map, and the label says from where."""
+    margin = edge((COACH_ROUTE, Side.RIGHT, 100))
+    root = Element('svg')
+    draw_edge(
+        parent=root, sheet=SHEET, edge=margin, signs=SIGNS, settings=TAGS,
+        lines=map_settings.lines,
+    )
+    assert says(margin) == [[([COACH_ROUTE], 'from Rugby')]]
+    path = next(root.iter('path'))
+    assert path.get('d') == 'M222.43 99.05L222.43 100.95L220.40 100.00Z'

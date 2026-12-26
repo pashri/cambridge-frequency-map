@@ -69,6 +69,8 @@ class Exit(NamedTuple):
         Its width in mm.
     spot : Point
         Where it leaves, in mm.
+    arrives : bool
+        Whether it only comes in there.
     """
 
     side: Side
@@ -77,22 +79,26 @@ class Exit(NamedTuple):
     kind: Frequency
     width: float
     spot: Point
+    arrives: bool = False
 
 
 @dataclass(frozen=True, kw_only=True)
 class CoachPlace:
-    """Where the coaches that leave near a point go.
+    """Where the coaches that cross the edge near a point go.
 
     Attributes
     ----------
     near : Point
         The point, in metres on the National Grid.
-    to : str
+    place : str
         The place.
+    arrives : bool
+        Whether they only come from there, and none goes.
     """
 
     near: Point
-    to: str
+    place: str
+    arrives: bool = False
 
 
 class EdgePlaces(NamedTuple):
@@ -140,7 +146,7 @@ def load_places(*, path: Path) -> EdgePlaces:
     if problems:
         raise SettingsError(f'{path}: {", ".join(problems)}')
     return EdgePlaces(to=dict(places or {}), coaches=tuple(
-        CoachPlace(near=Point(entry['near']), to=entry['to'])
+        CoachPlace(**{**entry, 'near': Point(entry['near'])})
         for entry in coaches
     ))
 
@@ -162,11 +168,14 @@ def _coach_problems(*, entries: Any) -> list[str]:
         return ['coach is not a list of [[coach]] tables']
     problems = []
     for number, entry in enumerate(entries, start=1):
+        whole = {'arrives': False, **entry}
         found = key_problems(
-            kind=CoachPlace, table=entry, prefix=f'coach {number} ',
+            kind=CoachPlace, table=whole, prefix=f'coach {number} ',
         )
         if not found and not (
-            isinstance(entry['to'], str) and are_points(value=[entry['near']])
+            isinstance(whole['place'], str)
+            and isinstance(whole['arrives'], bool)
+            and are_points(value=[whole['near']])
         ):
             found = [f'coach {number} needs a point and a place']
         problems += found
@@ -245,10 +254,41 @@ def _crossings(*, sheet: Sheet, cloth: Cloth) -> Iterator[Exit]:
             )
 
 
+def coach_at(
+    *, spot: Point, sheet: Sheet, places: EdgePlaces,
+) -> CoachPlace | None:
+    """Look up the coaches that cross the edge at a place.
+
+    Parameters
+    ----------
+    spot : Point
+        Where they cross, in mm.
+    sheet : Sheet
+        The sheet.
+    places : EdgePlaces
+        The places.
+
+    Returns
+    -------
+    CoachPlace | None
+        The nearest entry, or None when the file has none near.
+    """
+    ground = sheet.to_ground(geometry=spot)
+    return min(
+        (
+            coach
+            for coach in places.coaches
+            if coach.near.distance(ground) < FAR
+        ),
+        key=lambda coach: coach.near.distance(ground),
+        default=None,
+    )
+
+
 def place_of(
     *, route: str, spot: Point, sheet: Sheet, places: EdgePlaces,
 ) -> str | None:
-    """Look up where a route goes.
+    """Say where a route goes.
 
     Parameters
     ----------
@@ -264,19 +304,15 @@ def place_of(
     Returns
     -------
     str | None
-        The place, or None when the file has none.
+        "to" and the place, or "from" and the place for coaches that only
+        arrive. None when the file has no place.
     """
     if route != COACH_ROUTE:
-        return places.to.get(route)
-    ground = sheet.to_ground(geometry=spot)
-    near = [
-        coach
-        for coach in places.coaches
-        if coach.near.distance(ground) < FAR
-    ]
-    if not near:
+        return f'to {places.to[route]}' if route in places.to else None
+    coach = coach_at(spot=spot, sheet=sheet, places=places)
+    if coach is None:
         return None
-    return min(near, key=lambda coach: coach.near.distance(ground)).to
+    return f'{"from" if coach.arrives else "to"} {coach.place}'
 
 
 def exit_problems(
@@ -325,7 +361,8 @@ def exit_problems(
             + ', '.join(unused),
         ] if unused else []),
         *(
-            f'edge.toml has coaches to {coach.to} where none leave'
+            f'edge.toml has coaches for {coach.place} where none cross '
+            'the edge'
             for coach in places.coaches
             if all(coach.near.distance(spot) >= FAR for spot in coaches)
         ),

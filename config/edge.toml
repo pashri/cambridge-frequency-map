@@ -36,22 +36,23 @@
 "SESX:12" = "Newmarket"
 "TMSB:100" = "Landbeach"
 
-[[coach]] # where the coaches that leave near a point go
+[[coach]] # where the coaches that cross the edge near a point go
 near = [539500, 263145]
-to = "Birmingham"
+place = "Birmingham"
 
 [[coach]]
 near = [539500, 259470]
-to = "Birmingham"
+place = "Birmingham"
+arrives = true # none goes this way
 
 [[coach]]
 near = [542510, 250900]
-to = "London, Heathrow & Luton"
+place = "London, Heathrow & Luton"
 
 [[coach]]
 near = [544605, 250900]
-to = "Stansted, Heathrow & Gatwick"
+place = "Stansted, Heathrow & Gatwick"
 
 [[coach]]
 near = [553000, 259980]
-to = "Norwich"
+place = "Norwich"

@@ -169,8 +169,9 @@ Then run `uv run cfm draw`.
 `config/edge.toml` says where the lines go past the edge of the map.
 
 - `[to]` has a place for each route, by operator's code and number.
-- `[[coach]]` has the place of the coaches that leave within 500 m of `near`, an
-  easting and a northing.
+- `[[coach]]` has the place of the coaches that cross the edge within 500 m of
+  `near`, an easting and a northing. With `arrives = true` they only come from
+  there: the arrow points into the map.
 
 Then run `uv run cfm draw`.
 
@@ -342,7 +343,7 @@ size to `data/out/`:
 
 Each class has a line of its own colour and width, from `[lines]` in
 `config/map.toml`. The more frequent a line is, the nearer the top it is drawn.
-Rare lines are dashed, and coaches have dashes and dots. In the insets each route has its own line, but for the
+Rare lines are dashed. In the insets each route has its own line, but for the
 areas of `[[by_class]]`. On the main map each route has its own line until a
 street has too many for the width of `cap`; then the routes of a class share
 one.

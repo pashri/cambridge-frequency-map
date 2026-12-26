@@ -10,7 +10,7 @@ from scipy.optimize import isotonic_regression
 from cfm.counts import COACH_ROUTE
 from cfm.drawing import BASELINE, INK
 from cfm.elements import add
-from cfm.exits import EdgePlaces, Exit, Side, find_exits, place_of
+from cfm.exits import EdgePlaces, Exit, Side, coach_at, find_exits, place_of
 from cfm.frequency import Frequency
 from cfm.label_settings import TagSettings
 from cfm.ribbons import Cloth
@@ -114,7 +114,12 @@ def edge_of(
     Edge
         The arrows, and labels that are clear of each other.
     """
-    exits = find_exits(sheet=sheet, cloth=cloth)
+    exits = [
+        leaving._replace(arrives=_arrives(
+            leaving=leaving, sheet=sheet, places=places,
+        ))
+        for leaving in find_exits(sheet=sheet, cloth=cloth)
+    ]
     signs = {**signs, COACH_ROUTE: coach_sign(settings=settings)}
     labels = []
     for side in Side:
@@ -128,6 +133,29 @@ def edge_of(
             apart=settings.apart,
         )
     return Edge(tuple(exits), tuple(labels))
+
+
+def _arrives(*, leaving: Exit, sheet: Sheet, places: EdgePlaces) -> bool:
+    """Check whether a line only comes into the map.
+
+    Parameters
+    ----------
+    leaving : Exit
+        Where the line crosses the edge.
+    sheet : Sheet
+        The sheet.
+    places : EdgePlaces
+        Where the lines go.
+
+    Returns
+    -------
+    bool
+        Whether it is a line of coaches that only arrive.
+    """
+    if leaving.routes != (COACH_ROUTE,):
+        return False
+    coach = coach_at(spot=leaving.spot, sheet=sheet, places=places)
+    return coach is not None and coach.arrives
 
 
 def _groups(
@@ -205,8 +233,7 @@ def _rows(
                 rows.setdefault(place, {})[route] = leaving.kind
                 written[route, place] = leaving.along
     return tuple(
-        Row(tuple(routes.items()), f'to {place}' if place else '')
-        for place, routes in rows.items()
+        Row(tuple(routes.items()), place) for place, routes in rows.items()
     )
 
 
@@ -463,14 +490,16 @@ def _arrow(*, leaving: Exit) -> str:
     Returns
     -------
     str
-        The path data. It points out of the map.
+        The path data. It points out of the map, or into it when the line
+        only arrives.
     """
-    side, off = leaving.side, ARROW[0]
+    side = leaving.side
     half = max(ARROW[2] * leaving.width, ARROW[1])
+    base, point = ARROW[0], ARROW[0] + STEM + LONG * half
+    if leaving.arrives:
+        base, point = point, base
     corners = []
-    for along, out in (
-        (-half, off), (half, off), (0, off + STEM + LONG * half),
-    ):
+    for along, out in ((-half, base), (half, base), (0, point)):
         move = (along, out * side.out)[::-1 if side.axis else 1]
         corners.append(
             f'{leaving.spot.x + move[0]:.2f} {leaving.spot.y + move[1]:.2f}',
