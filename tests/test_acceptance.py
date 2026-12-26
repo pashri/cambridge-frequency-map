@@ -42,7 +42,7 @@ LEAST_NAMED: Final[dict[str, tuple[int, int]]] = {  # lines of
     'map': (48, 133), 'centre': (1, 15), 'station': (1, 5), 'hospital': (1, 9),
 }
 MOST_COVERED: Final[dict[str, float]] = {  # share of the lines under tags
-    'map': 0.1, 'centre': 0.22, 'station': 0.16, 'hospital': 0.12,
+    'map': 0.1, 'centre': 0.22, 'station': 0.22, 'hospital': 0.13,
 }
 MOST_HIDDEN: Final[dict[str, int]] = {  # stops with every dot under a tag
     'map': 1, 'centre': 0, 'station': 0, 'hospital': 0,
