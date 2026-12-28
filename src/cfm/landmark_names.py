@@ -32,6 +32,7 @@ FAR: Final[dict[bool, float]] = {True: 9, False: 1.2}  # mm from its ground to
 OFF_COST: Final[float] = 1.2  # of each mm from its ground to a name
 OUT_COST: Final[float] = 0.6  # of each mm from its ground to a name's middle
 MIDDLE_COST: Final[float] = 0.12  # of each mm between the two middles
+RAIL_COST: Final[float] = 1.5  # of each mm of railway covered
 TEXT_COST: Final[float] = 0.3  # of each text that is better
 RANKS: Final[dict[bool, tuple[float, float]]] = {  # rank, and highest cost
     True: (2.5, 30), False: (50, 9),
@@ -180,7 +181,10 @@ def _item(
         cover=cover,
         clear=clear,
     )
-    return replace(item, rank=rank, limit=limit)
+    rail = cover.rail(rects=item.rects[:, 0])
+    return replace(
+        item, rank=rank, limit=limit, costs=item.costs + RAIL_COST * rail,
+    )
 
 
 def _spots(

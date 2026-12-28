@@ -17,8 +17,8 @@ from cfm.osm import GRID
 from cfm.overrides import are_tables
 from cfm.settings import Box
 
-LEAST_SITE: Final[float] = 1000  # square metres; smaller ones of the same
-# name are signs, shelters and the like
+LEAST_SHARE: Final[float] = 0.1  # of its largest feature; smaller ones of the
+# same name are signs, shelters and the like
 
 
 class LandmarkError(ConfigError):
@@ -29,6 +29,7 @@ class ShapeOf(StrEnum):
     """What is drawn of a landmark."""
 
     OUTLINE = 'outline'
+    FILLED = 'filled'
     BUILDINGS = 'buildings'
     NONE = 'none'
 
@@ -42,7 +43,8 @@ class Landmark:
     name : str
         What the map calls it.
     shape : ShapeOf
-        What is drawn: its own outline, the buildings in it, or nothing.
+        What is drawn: its own outline, that with its holes filled, the
+        buildings in it, or nothing.
     osm : tuple[str, ...]
         Names of its features in OpenStreetMap. Empty for the buildings in
         its box.
@@ -273,17 +275,16 @@ def find_landmarks(
     tuple[gpd.GeoDataFrame, list[str]]
         ``name``, ``short``, ``green``, ``first``, ``shape``, which is
         None where nothing is drawn, and the ground; and one problem for
-        all the landmarks that are not there, and one for all those whose
-        buildings are not.
+        all the names that are not there, and one for all the landmarks
+        with no buildings.
     """
-    features = named[named.area >= LEAST_SITE]
     rows, missing, bare = [], [], []
     for landmark in landmarks:
-        site = _site(landmark=landmark, features=features)
+        missing += _missing(landmark=landmark, named=named)
+        site = _site(landmark=landmark, named=named)
         shape = _shape(landmark=landmark, site=site, buildings=buildings)
         ground = site if landmark.osm else shape.convex_hull
         if ground.is_empty:
-            missing.append(landmark.name)
             continue
         if shape.is_empty and landmark.shape is not ShapeOf.NONE:
             bare.append(landmark.name)
@@ -307,17 +308,60 @@ def find_landmarks(
     ]
 
 
-def _site(
-    *, landmark: Landmark, features: gpd.GeoDataFrame,
-) -> BaseGeometry:
+def _own(*, landmark: Landmark, named: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
+    """Find the features with a name of a landmark, in its box if it has one.
+
+    Parameters
+    ----------
+    landmark : Landmark
+        The landmark.
+    named : gpd.GeoDataFrame
+        ``tags`` and ground of the features with a name.
+
+    Returns
+    -------
+    gpd.GeoDataFrame
+        ``name`` and ground of each.
+    """
+    names = named['tags'].map(lambda tags: tags['name'])
+    own = named.assign(name=names)[names.isin(landmark.osm)]
+    if landmark.box is None:
+        return own
+    return own[own.representative_point().within(shapely.box(*landmark.box))]
+
+
+def _missing(*, landmark: Landmark, named: gpd.GeoDataFrame) -> list[str]:
+    """Find the names of a landmark that no feature has.
+
+    Parameters
+    ----------
+    landmark : Landmark
+        The landmark.
+    named : gpd.GeoDataFrame
+        The features with a name.
+
+    Returns
+    -------
+    list[str]
+        The landmark and the name, for each.
+    """
+    there = set(_own(landmark=landmark, named=named)['name'])
+    return [
+        f'{landmark.name} ({name})'
+        for name in landmark.osm
+        if name not in there
+    ]
+
+
+def _site(*, landmark: Landmark, named: gpd.GeoDataFrame) -> BaseGeometry:
     """Find the ground of a landmark, or that its buildings are in.
 
     Parameters
     ----------
     landmark : Landmark
         The landmark.
-    features : gpd.GeoDataFrame
-        ``tags`` and ground of the features with a name.
+    named : gpd.GeoDataFrame
+        The features with a name.
 
     Returns
     -------
@@ -326,11 +370,8 @@ def _site(
     """
     if landmark.box and not landmark.osm:
         return shapely.box(*landmark.box)
-    names = features['tags'].map(lambda tags: tags['name'])
-    own = features[names.isin(landmark.osm)]
-    if landmark.box:
-        own = own[own.representative_point().within(shapely.box(*landmark.box))]
-    return own.union_all()
+    own = _own(landmark=landmark, named=named)
+    return own[own.area >= LEAST_SHARE * own.area.max()].union_all()
 
 
 def _shape(
@@ -355,6 +396,11 @@ def _shape(
     match landmark.shape:
         case ShapeOf.OUTLINE:
             return site
+        case ShapeOf.FILLED:
+            return shapely.union_all([
+                shapely.Polygon(part.exterior)
+                for part in shapely.get_parts(site)
+            ])
         case ShapeOf.BUILDINGS:
             return buildings[
                 buildings.representative_point().within(site)

@@ -42,7 +42,7 @@ shape = "outline"
 name = "Market"
 osm = ["Market Square"]
 box = [544700, 258300, 545100, 258600]
-shape = "outline"
+shape = "filled"
 
 [[landmark]]
 name = "The Grafton"
@@ -153,3 +153,138 @@ name = "Coe Fen"
 osm = ["Coe Fen"]
 shape = "none"
 green = true
+
+[[landmark]]
+name = "Wandlebury"
+osm = ["Wandlebury Country Park"]
+shape = "none"
+green = true
+
+[[landmark]]
+name = "Magog Down"
+osm = ["Magog Down"]
+shape = "none"
+green = true
+
+[[landmark]]
+name = "Anglesey Abbey"
+osm = ["Anglesey Abbey (National Trust)"]
+shape = "none"
+green = true
+
+[[landmark]]
+name = "Milton Country Park"
+osm = ["Milton Country Park"]
+shape = "none"
+green = true
+
+[[landmark]]
+name = "Cherry Hinton Hall"
+osm = ["Cherry Hinton Hall"]
+shape = "none"
+green = true
+
+[[landmark]]
+name = "Hobson's Park"
+osm = ["Hobson's Park"]
+shape = "none"
+green = true
+
+[[landmark]]
+name = "Trumpington Meadows"
+osm = ["Trumpington Meadows Country Park"]
+shape = "none"
+green = true
+
+[[landmark]]
+name = "Coton Countryside Reserve"
+osm = ["Coton Countryside Reserve"]
+shape = "none"
+green = true
+
+[[landmark]]
+name = "American Cemetery"
+osm = ["Cambridge American Cemetery and Memorial"]
+shape = "none"
+green = true
+
+[[landmark]]
+name = "Ditton Meadows"
+osm = ["Ditton Meadows"]
+shape = "none"
+green = true
+
+[[landmark]]
+name = "St John's Innovation Park"
+osm = ["St John's Innovation Park"]
+shape = "none"
+
+[[landmark]]
+name = "Biomedical Campus"
+osm = ["Cambridge Biomedical Campus"]
+shape = "none"
+
+[[landmark]]
+name = "Peterhouse Technology Park"
+osm = ["Peterhouse Technology Park"]
+shape = "none"
+
+[[landmark]]
+name = "Capital Park"
+osm = ["Capital Park (business park)"]
+shape = "none"
+
+[[landmark]]
+name = "Vision Park"
+osm = ["Vision Park"]
+shape = "none"
+
+[[landmark]]
+name = "Babraham Research Campus"
+osm = ["Babraham Research Campus"]
+shape = "none"
+
+[[landmark]]
+name = "Girton College"
+osm = ["Girton College (University of Cambridge)"]
+shape = "buildings"
+
+[[landmark]]
+name = "Homerton College"
+osm = ["Homerton College (University of Cambridge)"]
+shape = "buildings"
+
+[[landmark]]
+name = "Churchill College"
+osm = ["Churchill College (University of Cambridge)"]
+shape = "buildings"
+
+[[landmark]]
+name = "Long Road Sixth Form College"
+osm = ["Long Road Sixth Form College"]
+shape = "buildings"
+
+[[landmark]]
+name = "Impington Village College"
+osm = ["Impington Village College"]
+shape = "buildings"
+
+[[landmark]]
+name = "Cambridge Retail Park"
+osm = ["Cambridge Retail Park"]
+shape = "buildings"
+
+[[landmark]]
+name = "Abbey Stadium"
+osm = ["Cledara Abbey Stadium"]
+shape = "outline"
+
+[[landmark]]
+name = "Ice Arena"
+osm = ["Cambridge Ice Arena"]
+shape = "outline"
+
+[[landmark]]
+name = "Leisure Park"
+osm = ["Cambridge Leisure Park"]
+shape = "outline"

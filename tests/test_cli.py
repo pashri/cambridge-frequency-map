@@ -27,7 +27,7 @@ from cfm.sources import SOURCES, SourceName
 CONFIG: Final[Path] = Path(__file__).parents[1] / 'config'
 CONFIG_FILES: Final[tuple[str, ...]] = (
     'map.toml', 'terms.toml', 'overrides.toml', 'layout.toml', 'labels.toml',
-    'edge.toml',
+    'edge.toml', 'landmarks.toml',
 )
 
 
@@ -142,24 +142,6 @@ def test_main_base_writes_tables(tmp_path: Path, south_pbf: Path) -> None:
     assert 'guideway' in base['layer'].tolist()
     places = gpd.read_parquet(tmp_path / 'build' / 'places.parquet')
     assert 'CMS' in places['crs_code'].tolist()
-
-
-def test_main_landmarks_writes_table(
-    tmp_path: Path, config: Path, south_pbf: Path,
-) -> None:
-    """The landmarks command writes what the file of the settings has."""
-    (config / 'landmarks.toml').write_text(
-        '[[landmark]]\nname = "South"\nbox = [539500, 250900, 553000, 265200]'
-        '\nleast = 1\nshape = "buildings"\n',
-        encoding='utf-8',
-    )
-    arguments = ['--data', str(tmp_path), '--config', str(config)]
-    assert main([
-        *arguments, 'adopt', 'osm', str(south_pbf), '--date', '2026-12-23',
-    ]) == 0
-    assert main([*arguments, 'landmarks']) == 0
-    table = gpd.read_parquet(tmp_path / 'build' / 'landmarks.parquet')
-    assert table['name'].tolist() == ['South']
 
 
 def test_main_base_nothing_stored(
@@ -479,6 +461,22 @@ def test_draw_refuses_old_chains(
     message, = [record.getMessage() for record in caplog.records]
     assert message.endswith(f'; run cfm {command}')
     assert not (tmp_path / 'out' / 'map.svg').exists()
+
+
+def test_draw_has_the_landmarks(
+    tmp_path: Path, config: Path, counted_store: list[str],
+) -> None:
+    """A landmark has its name and its shape on the map."""
+    (config / 'landmarks.toml').write_text(
+        '[[landmark]]\nname = "Big Car Park"\nosm = ["Car Park 1"]\n'
+        'shape = "outline"\n',
+        encoding='utf-8',
+    )
+    for command in ('landmarks', 'draw'):
+        assert main([*counted_store, command]) == 0
+    text = (tmp_path / 'out' / 'hospital.svg').read_text(encoding='utf-8')
+    assert 'Car Park</text>' in text
+    assert '<g id="landmark"><path' in text
 
 
 def test_draw_logs_problems(

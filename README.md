@@ -181,9 +181,10 @@ osm = ["Addenbrooke's Hospital (Main building)"]
 shape = "outline"
 ```
 
-`osm` has the names of its features in OpenStreetMap. `shape` is `outline` to
-draw those, `buildings` to draw the buildings in them, or `none` for a name
-only. The other keys can be left out:
+`osm` has the names of its features in OpenStreetMap. A feature
+much smaller than the largest of them is left out. `shape` is `outline` to draw
+them, `filled` to draw them without their holes, `buildings` to draw the
+buildings in them, or `none` for a name only. The other keys can be left out:
 
 - `short`: another name, for where the first has no room
 - `box`: west, south, east and north in metres to look in, when two places have

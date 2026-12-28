@@ -430,22 +430,21 @@ def name_problems(
     streets = sorted({
         item.name for item in left if isinstance(item.thing, StreetName)
     } - {put.item.name for put in placed})
-    places = [item for item in left if isinstance(item.thing, PlaceName)]
-    landmarks = sorted(
-        item.thing.name
-        for item in places
-        if item.thing.kind in {LANDMARK, GREEN}
-    )
+    names_left = [item for item in left if isinstance(item.thing, PlaceName)]
+    landmarks = [
+        item for item in names_left if item.thing.kind in {LANDMARK, GREEN}
+    ]
     return [
         *(
             f'no room for {item.name}'
-            for item in places
-            if item.thing.name not in landmarks
+            for item in names_left
+            if item.thing.kind not in {LANDMARK, GREEN}
         ),
-        *(
-            [f'no room to name the landmarks {", ".join(landmarks)}']
-            if landmarks else []
-        ),
+        *([
+            'no room to name the landmarks ' + ', '.join(
+                sorted(item.thing.name for item in landmarks)
+            ),
+        ] if landmarks else []),
         *([f'no room to name {", ".join(streets)}'] if streets else []),
         *(
             f'the width of {letters} in "{name}" is a guess'

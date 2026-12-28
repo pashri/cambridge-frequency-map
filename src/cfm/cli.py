@@ -406,6 +406,7 @@ def _landmarks(*, data: Path, config: Path) -> None:
     job = _prepare(
         stage='landmarks', data=data, config=config, names=[SourceName.OSM],
     )
+    landmarks = load_landmarks(path=config / 'landmarks.toml')
     named, buildings = (
         read_areas(
             path=job.sources[SourceName.OSM],
@@ -415,7 +416,7 @@ def _landmarks(*, data: Path, config: Path) -> None:
         for key in ('name', 'building')
     )
     table, problems = find_landmarks(
-        landmarks=load_landmarks(path=config / 'landmarks.toml'),
+        landmarks=landmarks,
         named=named,
         buildings=buildings,
     )

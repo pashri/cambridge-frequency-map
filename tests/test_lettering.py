@@ -245,10 +245,11 @@ def test_name_problems() -> None:
             name_of(PlaceName('Coton', 'village', (), None)),
             name_of(PlaceName('Market', 'landmark', (), None)),
             name_of(PlaceName('Coe Fen', 'green', (), None)),
+            name_of(PlaceName('Coton', 'green', (), None)),
         ],
     ) == [
         'no room for the name of Coton',
-        'no room to name the landmarks Coe Fen, Market',
+        'no room to name the landmarks Coe Fen, Coton, Market',
         'no room to name Bene\'t, Mill Road (545000 258000), Short Street',
         'the width of ŷ in "Rhŷl" is a guess',
     ]

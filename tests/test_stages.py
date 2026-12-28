@@ -188,6 +188,11 @@ def edit(*, folder: Path, change: Change) -> None:
         id='overrides',
     ),
     pytest.param(
+        ('landmarks.toml', '', ''),
+        ['', '', '', 'landmarks', ''],
+        id='landmarks',
+    ),
+    pytest.param(
         ('layout.toml', '', ''),
         ['', '', 'network', 'network', ''],
         id='layout',

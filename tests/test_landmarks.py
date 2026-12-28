@@ -1,4 +1,5 @@
 """Tests for the landmarks: their file, their ground and their names."""
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any, Final
 
@@ -7,6 +8,7 @@ import pytest
 import shapely
 from shapely import LineString, Polygon, box
 
+from cfm.cli import main
 from cfm.cover import Cover
 from cfm.frequency import Frequency
 from cfm.landmark_names import FAR, SEEN, landmark_items
@@ -227,12 +229,46 @@ def test_find_landmarks_name_only() -> None:
 
 
 def test_find_landmarks_leaves_out_small_features() -> None:
-    """A sign or a shelter of the same name is not the landmark."""
+    """A sign or a shelter of the same name is not part of the landmark."""
     table, problems = found(
-        named=features(('X', SHED)), osm=('X',), shape=ShapeOf.NONE,
+        named=features(('X', SHED), ('X', AWAY)), osm=('X',),
+        shape=ShapeOf.OUTLINE,
+    )
+    assert table.geometry[0].equals(AWAY)
+    assert not problems
+
+
+def test_find_landmarks_can_be_small() -> None:
+    """A landmark whose only feature is small is still there."""
+    table, problems = found(
+        named=features(('X', SHED)), osm=('X',), shape=ShapeOf.OUTLINE,
+    )
+    assert table.geometry[0].equals(SHED)
+    assert not problems
+
+
+def test_find_landmarks_names_what_is_missing() -> None:
+    """Each name with no feature is a problem, even if others have one."""
+    table, problems = found(
+        named=features(('X', SITE)), osm=('X', 'Y'), shape=ShapeOf.NONE,
+    )
+    assert len(table) == 1
+    assert problems == ['landmarks not in the extract: A (Y)']
+    table, problems = found(
+        named=features(('X', SITE)), osm=('Z',), shape=ShapeOf.NONE,
     )
     assert table.empty
-    assert problems == ['landmarks not in the extract: A']
+    assert problems == ['landmarks not in the extract: A (Z)']
+
+
+def test_find_landmarks_filled() -> None:
+    """A filled shape has no holes, and an outline keeps them."""
+    ring = Polygon(SITE.exterior, [HOUSE.exterior])
+    for shape, wanted in (
+        (ShapeOf.FILLED, SITE), (ShapeOf.OUTLINE, ring),
+    ):
+        table, _ = found(named=features(('X', ring)), osm=('X',), shape=shape)
+        assert table['shape'][0].equals(wanted)
 
 
 def test_find_landmarks_no_buildings() -> None:
@@ -273,7 +309,8 @@ def test_with_landmarks_adds_a_layer() -> None:
 
 def items(
     *, name: str = 'Coe Fen', site: Polygon = SITE,
-    line: LineString | None = None, **values: Any,
+    line: LineString | None = None, railway: Sequence[LineString] = (),
+    **values: Any,
 ) -> list[Item[PlaceName]]:
     """Find where the name of a landmark can go.
 
@@ -285,6 +322,8 @@ def items(
         Its ground.
     line : LineString | None
         A line of the map in mm, if there is one.
+    railway : Sequence[LineString]
+        The railway in metres.
     **values : Any
         Its other columns.
 
@@ -309,7 +348,7 @@ def items(
         landmarks=gpd.GeoDataFrame(
             [row | values], geometry=[site], crs=GRID,
         ),
-        cover=Cover(sheet=SHEET, cloth=cloth, marks=[], railway=[]),
+        cover=Cover(sheet=SHEET, cloth=cloth, marks=[], railway=railway),
         size=2.1,
     )
 
@@ -358,6 +397,14 @@ def test_landmark_items_off_a_line() -> None:
     assert best(item=item)[1].distance(line) >= LINE_GAP
 
 
+def test_landmark_items_off_the_railway() -> None:
+    """A name does not go over the railway when there is room beside it."""
+    railway = LineString([(540000, 260500), (541000, 260500)])
+    item, = items(railway=[railway])
+    track = SHEET.to_paper(geometry=railway)
+    assert best(item=item)[1].distance(track) > 0
+
+
 def test_landmark_items_texts() -> None:
     """A name can be on two lines, or be the short one."""
     item, = items(name='Coe Big Fen', short='Coe')
@@ -388,3 +435,21 @@ def test_landmark_items_at_the_edge(share: float, count: int) -> None:
     """A landmark that is mostly off the sheet has no name on it."""
     west = 541000 - 200 * share
     assert len(items(site=box(west, 260400, west + 200, 260600))) == count
+
+
+def test_main_landmarks_writes_table(
+    tmp_path: Path, config: Path, south_pbf: Path,
+) -> None:
+    """The landmarks command writes what the file of the settings has."""
+    (config / 'landmarks.toml').write_text(
+        '[[landmark]]\nname = "South"\nbox = [539500, 250900, 553000, 265200]'
+        '\nleast = 1\nshape = "buildings"\n',
+        encoding='utf-8',
+    )
+    arguments = ['--data', str(tmp_path), '--config', str(config)]
+    assert main([
+        *arguments, 'adopt', 'osm', str(south_pbf), '--date', '2026-12-23',
+    ]) == 0
+    assert main([*arguments, 'landmarks']) == 0
+    table = gpd.read_parquet(tmp_path / 'build' / 'landmarks.parquet')
+    assert table['name'].tolist() == ['South']
