@@ -39,7 +39,7 @@ MOST_TIGHT: Final[dict[str, int]] = {
 }
 LEAST_NAMED: Final[dict[str, tuple[int, int]]] = {  # lines of
     # the names of places, and names of streets
-    'map': (48, 133), 'centre': (1, 15), 'station': (1, 5), 'hospital': (1, 9),
+    'map': (106, 133), 'centre': (11, 15), 'station': (3, 5), 'hospital': (9, 9),
 }
 MOST_COVERED: Final[dict[str, float]] = {  # share of the lines under tags
     'map': 0.1, 'centre': 0.22, 'station': 0.22, 'hospital': 0.13,
@@ -536,9 +536,9 @@ def names_of(*, root: Element) -> tuple[list[Polygon], list[BaseGeometry]]:
         street's name is written along, in mm.
     """
     places = layer(root=root, name='places')
-    size = float(places.attrib['font-size'])
     rooms = []
     for text in places.iter(f'{SVG}text'):
+        size = float(text.get('font-size', places.attrib['font-size']))
         half = text_width(text=text.text or '', size=size) / 2
         across, down = float(text.attrib['x']), float(text.attrib['y'])
         rooms.append(shapely.box(
