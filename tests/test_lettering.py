@@ -202,6 +202,9 @@ def test_draw_names(labels: LabelSettings) -> None:
             Placed(name_of(PlaceName(  # type: ignore[arg-type]
                 'Abbey', 'suburb', (('Abbey',),), None,
             )), 0),
+            Placed(name_of(PlaceName(  # type: ignore[arg-type]
+                'Coe Fen', 'green', (('Coe Fen',),), None,
+            )), 0),
         ),
         streets=(Placed(name_of(street), 0),),  # type: ignore[arg-type]
     ))
@@ -219,12 +222,14 @@ def test_draw_names(labels: LabelSettings) -> None:
         )
     group = root.find("g[@id='places']")
     assert group is not None and len(group.findall('circle')) == 1
-    one, two, district = group.findall('text')
+    one, two, district, green = group.findall('text')
     assert (one.text, two.text, one.get('x')) == ('Milton', 'Park & Ride', '20')
     assert float(two.get('y') or 0) - float(one.get('y') or 0) == (
         pytest.approx(2.4 * 1.12, abs=0.02)
     )
     assert (one.get('fill'), district.get('fill')) == (None, '#5A5A55')
+    assert (green.get('fill'), green.get('font-size')) == ('#4B6B3A', '2.1')
+    assert district.get('font-size') is None
 
 
 def test_name_problems() -> None:
@@ -238,9 +243,12 @@ def test_name_problems() -> None:
             street('Mill Road'), street('Short Street'), street('Bene\'t'),
             replace(street('Mill Road'), name='Mill Road (545000 258000)'),
             name_of(PlaceName('Coton', 'village', (), None)),
+            name_of(PlaceName('Market', 'landmark', (), None)),
+            name_of(PlaceName('Coe Fen', 'green', (), None)),
         ],
     ) == [
         'no room for the name of Coton',
+        'no room to name the landmarks Coe Fen, Market',
         'no room to name Bene\'t, Mill Road (545000 258000), Short Street',
         'the width of ŷ in "Rhŷl" is a guess',
     ]

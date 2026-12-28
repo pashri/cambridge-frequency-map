@@ -654,7 +654,7 @@ def fitted_store(small_store: list[str], config: Path) -> list[str]:
     """
     (config / 'layout.toml').write_text('', encoding='utf-8')
     arguments = [*small_store, '--config', str(config)]
-    for command in ('base', 'streets', 'timetable', 'paths'):
+    for command in ('base', 'landmarks', 'streets', 'timetable', 'paths'):
         assert main([*arguments, command]) == 0
     return arguments
 

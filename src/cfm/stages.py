@@ -33,6 +33,11 @@ STAGES: Final[Mapping[str, Stage]] = {  # by command, in the order they run
         tables=('base.parquet', 'places.parquet'),
         groups=('sheet', 'base'),
     ),
+    'landmarks': Stage(
+        tables=('landmarks.parquet',),
+        inputs=('landmarks.toml',),
+        groups=('sheet',),
+    ),
     'streets': Stage(
         tables=('streets.parquet',), groups=('sheet', 'streets'),
     ),

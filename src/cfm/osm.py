@@ -130,6 +130,39 @@ def read_extract(*, path: Path, area: Box) -> Extract:
     )
 
 
+def read_areas(*, path: Path, key: str, area: Box) -> gpd.GeoDataFrame:
+    """Read the areas with a key that touch some ground, buildings too.
+
+    Parameters
+    ----------
+    path : Path
+        An OpenStreetMap file.
+    key : str
+        The key.
+    area : Box
+        Ground to read, in metres on the National Grid.
+
+    Returns
+    -------
+    gpd.GeoDataFrame
+        The areas, as in an ``Extract``.
+    """
+    processor = (
+        osmium.FileProcessor(str(path))
+        .with_areas()
+        .with_filter(osmium.filter.KeyFilter(key))
+    )
+    features = [
+        feature
+        for item in processor
+        if isinstance(item, osmium.osm.Area)
+        for feature in _built(
+            item=item, shape=Shape.AREAS, tags=dict(item.tags),
+        )
+    ]
+    return _frame(features=features, area=area).drop(columns='nodes')
+
+
 def extract_time(*, path: Path) -> str:
     """Read when an extract was made.
 
@@ -162,14 +195,33 @@ def _features(*, processor: osmium.FileProcessor) -> Iterator[Feature]:
     for item in processor:
         tags = dict(item.tags)
         shape = _shape_of(item=item, tags=tags)
-        if shape is None:
-            continue
-        try:
-            yield _feature(item=item, shape=shape, tags=tags)
-        except RuntimeError as error:
-            logger.warning(
-                'left out %s: %s', item, type(error).__name__,
-            )
+        if shape is not None:
+            yield from _built(item=item, shape=shape, tags=tags)
+
+
+def _built(
+    *, item: Any, shape: Shape, tags: dict[str, str],
+) -> Iterator[Feature]:
+    """Build one feature, or log that it has no usable geometry.
+
+    Parameters
+    ----------
+    item : Any
+        A node, way or area of pyosmium.
+    shape : Shape
+        The frame it goes in.
+    tags : dict[str, str]
+        Its tags.
+
+    Yields
+    ------
+    Feature
+        The feature, if it has a geometry.
+    """
+    try:
+        yield _feature(item=item, shape=shape, tags=tags)
+    except RuntimeError as error:
+        logger.warning('left out %s: %s', item, type(error).__name__)
 
 
 def _shape_of(*, item: Any, tags: dict[str, str]) -> Shape | None:

@@ -100,10 +100,13 @@ class NameSettings:
         That of stations, Park & Rides, villages and districts.
     street : float
         That of streets.
+    landmark : float
+        That of landmarks.
     """
 
     place: float
     street: float
+    landmark: float
 
 
 @dataclass(frozen=True, kw_only=True)

@@ -21,6 +21,7 @@ class Layer(StrEnum):
     WOOD = 'wood'
     WATER = 'water'
     AIRPORT = 'airport'
+    LANDMARK = 'landmark'
     RIVER = 'river'
     RESIDENTIAL = 'residential'
     MINOR = 'minor'

@@ -51,7 +51,7 @@ def other_warnings(*, caplog: pytest.LogCaptureFixture) -> list[str]:
             words in warning
             for words in (
                 'no room to name', 'edge.toml', 'poster.toml',
-                'run all the way',
+                'run all the way', 'landmarks not in',
             )
         )
     ]
@@ -142,6 +142,24 @@ def test_main_base_writes_tables(tmp_path: Path, south_pbf: Path) -> None:
     assert 'guideway' in base['layer'].tolist()
     places = gpd.read_parquet(tmp_path / 'build' / 'places.parquet')
     assert 'CMS' in places['crs_code'].tolist()
+
+
+def test_main_landmarks_writes_table(
+    tmp_path: Path, config: Path, south_pbf: Path,
+) -> None:
+    """The landmarks command writes what the file of the settings has."""
+    (config / 'landmarks.toml').write_text(
+        '[[landmark]]\nname = "South"\nbox = [539500, 250900, 553000, 265200]'
+        '\nleast = 1\nshape = "buildings"\n',
+        encoding='utf-8',
+    )
+    arguments = ['--data', str(tmp_path), '--config', str(config)]
+    assert main([
+        *arguments, 'adopt', 'osm', str(south_pbf), '--date', '2026-12-23',
+    ]) == 0
+    assert main([*arguments, 'landmarks']) == 0
+    table = gpd.read_parquet(tmp_path / 'build' / 'landmarks.parquet')
+    assert table['name'].tolist() == ['South']
 
 
 def test_main_base_nothing_stored(
@@ -571,7 +589,8 @@ def test_build_runs_every_stage(
     """The build command writes every table, the map and the page."""
     assert main([*small_store, 'build']) == 0
     assert set(files_in(folder=tmp_path / 'build')) == {
-        'base.parquet', 'places.parquet', 'streets.parquet',
+        'base.parquet', 'places.parquet', 'landmarks.parquet',
+        'landmarks.json', 'streets.parquet',
         'stops.parquet', 'patterns.parquet', 'week.json', 'steps.parquet',
         'calls.parquet', 'checks.parquet', 'times.parquet',
         'nodes.parquet', 'network.parquet', 'chains.parquet',
@@ -755,7 +774,10 @@ def test_main_command_without_a_stage(
         ),
         (
             'draw',
-            ['base', 'streets', 'timetable', 'paths', 'network', 'counts'],
+            [
+                'base', 'landmarks', 'streets', 'timetable', 'paths',
+                'network', 'counts',
+            ],
         ),
         ('proof', ['base', 'streets', 'timetable', 'paths']),
     ],
@@ -906,7 +928,8 @@ def test_stage_with_tables_of_different_runs(
 ) -> None:
     """Paths of another week or other streets are refused, not drawn."""
     for name in (
-        'base', 'streets', 'timetable', 'paths', 'network', 'counts',
+        'base', 'landmarks', 'streets', 'timetable', 'paths', 'network',
+        'counts',
     ):
         assert main([*small_store, name]) == 0
     build = tmp_path / 'build'

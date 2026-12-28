@@ -2,7 +2,7 @@
 import json
 import logging
 from collections.abc import Iterator, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from pathlib import Path
 from typing import Final
@@ -17,6 +17,7 @@ from cfm.cover import Cover
 from cfm.drawing import load_drawable, write_svg
 from cfm.exits import load_places
 from cfm.label_settings import load_labels
+from cfm.landmarks import with_landmarks
 from cfm.lettering import LabelInputs, Lettering, letter_view
 from cfm.linework import draw_map
 from cfm.network import chains_from, load_network
@@ -299,12 +300,15 @@ def _label_inputs(
     labels = load_labels(path=config / 'labels.toml')
     settings = load_settings(path=config / 'map.toml')
     tables = load_drawable(folder=build)
+    landmarks = gpd.read_parquet(build / 'landmarks.parquet')
     layout = _layout_tables(
         build=build, patterns=tables.patterns, shared=shared,
     )
     return LabelInputs(
         layout=layout,
-        tables=tables,
+        tables=replace(
+            tables, base=with_landmarks(base=tables.base, landmarks=landmarks),
+        ),
         signs=make_signs(
             tagged=layout.tagged,
             times=pd.read_parquet(build / 'times.parquet'),
@@ -315,6 +319,7 @@ def _label_inputs(
         railway=track_lines(base=tables.base, settings=settings.network),
         names=street_names(network=layout.network, tables=tables),
         places=load_places(path=config / 'edge.toml'),
+        landmarks=landmarks,
     )
 
 

@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from typing import Any, Final
 from xml.etree.ElementTree import Element
 
+import geopandas as gpd
 import numpy as np
 import shapely
 from shapely import LineString, Point, Polygon
@@ -15,9 +16,17 @@ from cfm.cover import Cover
 from cfm.drawing import BASELINE, DOT, INK, WHITE, Tables
 from cfm.elements import add, path_data
 from cfm.exits import EdgePlaces, exit_problems
-from cfm.label_settings import LabelSettings, StopMarkSettings, TagSettings
+from cfm.label_settings import (
+    LabelSettings,
+    NameSettings,
+    StopMarkSettings,
+    TagSettings,
+)
+from cfm.landmark_names import landmark_items
 from cfm.margin import Edge, edge_of
 from cfm.names import (
+    GREEN,
+    LANDMARK,
     LINE,
     SUBURB,
     PlaceName,
@@ -45,7 +54,9 @@ NAME_HALO: Final[Mapping[str, object]] = {  # white round a name
     'paint_order': 'stroke',
 }
 STREET_INK: Final[str] = '#3A3A3A'
-DISTRICT_INK: Final[str] = '#5A5A55'
+INKS: Final[Mapping[str, str]] = {  # of names by kind of place
+    SUBURB: '#5A5A55', LANDMARK: '#7A5C3E', GREEN: '#4B6B3A',
+}
 SPARE: Final[float] = 6  # mm of line past each end of a street's name
 SPOT_EDGE: Final[float] = 0.4  # mm of white round the dot of a Park & Ride
 SPOT_ROOM: Final[float] = 0.7  # mm from its middle that is kept clear
@@ -65,7 +76,7 @@ class Lettering:
     tags : tuple[Placed[Tag], ...]
         The groups of tags.
     places : tuple[Placed[PlaceName], ...]
-        The names of the places.
+        The names of the places and the landmarks.
     streets : tuple[Placed[StreetName], ...]
         The names of the streets.
     spots : tuple[Point, ...]
@@ -114,6 +125,8 @@ class LabelInputs:
         The names along each street.
     places : EdgePlaces
         Where the lines go past the edge of the map.
+    landmarks : gpd.GeoDataFrame
+        The landmarks to name.
     """
 
     layout: LayoutTables
@@ -124,6 +137,7 @@ class LabelInputs:
     railway: Sequence[LineString]
     names: Named
     places: EdgePlaces
+    landmarks: gpd.GeoDataFrame
 
 
 def letter_view(
@@ -249,7 +263,7 @@ def _items(
     Returns
     -------
     list[Item[Any]]
-        The tags, the names of the places and those of the streets.
+        The tags, and the names of the places, landmarks and streets.
     """
     labels = inputs.labels
     cover = Cover(
@@ -275,6 +289,13 @@ def _items(
             places=inputs.tables.places,
             cover=cover,
             labels=labels,
+        ),
+        *landmark_items(
+            sheet=view.sheet,
+            cloth=cloth,
+            landmarks=inputs.landmarks,
+            cover=cover,
+            size=labels.names.landmark,
         ),
         *street_items(
             view=view,
@@ -397,8 +418,9 @@ def name_problems(
     Returns
     -------
     list[str]
-        One problem for each place, one for all the streets, and one for
-        each name with a letter whose width is a guess. Empty when fine.
+        One problem for each place, one for all the landmarks, one for all
+        the streets, and one for each name with a letter whose width is a
+        guess. Empty when fine.
     """
     names = [
         put.item.thing.name
@@ -408,11 +430,21 @@ def name_problems(
     streets = sorted({
         item.name for item in left if isinstance(item.thing, StreetName)
     } - {put.item.name for put in placed})
+    places = [item for item in left if isinstance(item.thing, PlaceName)]
+    landmarks = sorted(
+        item.thing.name
+        for item in places
+        if item.thing.kind in {LANDMARK, GREEN}
+    )
     return [
         *(
             f'no room for {item.name}'
-            for item in left
-            if isinstance(item.thing, PlaceName)
+            for item in places
+            if item.thing.name not in landmarks
+        ),
+        *(
+            [f'no room to name the landmarks {", ".join(landmarks)}']
+            if landmarks else []
         ),
         *([f'no room to name {", ".join(streets)}'] if streets else []),
         *(
@@ -507,7 +539,7 @@ def draw_names(
             stroke_width=SPOT_EDGE,
         )
     for name in lettering.places:
-        _draw_place(parent=group, placed=name, size=sizes.place)
+        _draw_place(parent=group, placed=name, sizes=sizes)
 
 
 def _longer(*, line: LineString) -> LineString:
@@ -534,7 +566,7 @@ def _longer(*, line: LineString) -> LineString:
 
 
 def _draw_place(
-    *, parent: Element, placed: Placed[PlaceName], size: float,
+    *, parent: Element, placed: Placed[PlaceName], sizes: NameSettings,
 ) -> None:
     """Write the name of a place.
 
@@ -544,10 +576,12 @@ def _draw_place(
         The element to draw into.
     placed : Placed[PlaceName]
         The name.
-    size : float
-        Size of the type in mm.
+    sizes : NameSettings
+        Sizes of the type in mm.
     """
     place_name = placed.item.thing
+    landmark = place_name.kind in {LANDMARK, GREEN}
+    size = sizes.landmark if landmark else sizes.place
     left, top, right, bottom = placed.rects()[0].tolist()
     lines = place_name.lines[placed.choice]
     for number, text in enumerate(lines):
@@ -556,7 +590,8 @@ def _draw_place(
         )
         add(
             parent, 'text', text, x=(left + right) / 2, y=down,
-            fill=DISTRICT_INK if place_name.kind == SUBURB else None,
+            fill=INKS.get(place_name.kind),
+            font_size=size if landmark else None,
         )
 
 

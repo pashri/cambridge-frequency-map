@@ -1,0 +1,155 @@
+[[landmark]]
+name = "Addenbrooke's Hospital"
+short = "Addenbrooke's"
+osm = [
+    "Addenbrooke's Hospital (Main building)",
+    "Addenbrooke's Hospital (Outpatients Block)",
+]
+shape = "outline"
+first = true
+
+[[landmark]]
+name = "The Rosie"
+osm = ["Rosie Maternity Hospital"]
+shape = "outline"
+
+[[landmark]]
+name = "Royal Papworth Hospital"
+osm = ["Royal Papworth Hospital"]
+shape = "outline"
+
+[[landmark]]
+name = "Fulbourn Hospital"
+osm = ["Fulbourn Hospital (psychiatric)"]
+shape = "buildings"
+
+[[landmark]]
+name = "Brookfields Hospital"
+osm = ["Brookfields Hospital"]
+shape = "buildings"
+
+[[landmark]]
+name = "Nuffield Health Hospital"
+osm = ["Nuffield Health Cambridge Hospital"]
+shape = "buildings"
+
+[[landmark]]
+name = "Spire Hospital"
+osm = ["Cambridge Lea Hospital (Spire)"]
+shape = "outline"
+
+[[landmark]]
+name = "Market"
+osm = ["Market Square"]
+box = [544700, 258300, 545100, 258600]
+shape = "outline"
+
+[[landmark]]
+name = "The Grafton"
+osm = ["The Grafton"]
+shape = "outline"
+
+[[landmark]]
+name = "Grand Arcade"
+osm = ["Grand Arcade"]
+shape = "outline"
+
+[[landmark]]
+name = "Beehive Centre"
+osm = ["Beehive Centre"]
+shape = "buildings"
+
+[[landmark]]
+name = "Cambridge Airport"
+osm = ["Cambridge City Airport"]
+shape = "none"
+
+[[landmark]]
+name = "Science Park"
+osm = ["Cambridge Science Park"]
+shape = "none"
+
+[[landmark]]
+name = "Cambridge Regional College"
+osm = ["Cambridge Regional College"]
+shape = "buildings"
+
+[[landmark]]
+name = "Anglia Ruskin University"
+osm = ["Anglia Ruskin University (Cambridge Campus)"]
+shape = "buildings"
+
+[[landmark]]
+name = "West Cambridge"
+box = [542480, 258620, 543420, 259260]
+least = 400
+shape = "buildings"
+
+[[landmark]]
+name = "Sidgwick Site"
+osm = ["Sidgwick Site"]
+shape = "buildings"
+
+[[landmark]]
+name = "Downing Site"
+osm = ["Downing Site (University of Cambridge)"]
+shape = "buildings"
+
+[[landmark]]
+name = "New Museums Site"
+osm = ["New Museums Site (University of Cambridge)"]
+shape = "buildings"
+
+[[landmark]]
+name = "Botanic Garden"
+osm = ["Cambridge University Botanic Garden"]
+shape = "none"
+green = true
+
+[[landmark]]
+name = "Midsummer Common"
+osm = ["Midsummer Common"]
+shape = "none"
+green = true
+
+[[landmark]]
+name = "Jesus Green"
+osm = ["Jesus Green"]
+shape = "none"
+green = true
+
+[[landmark]]
+name = "Parker's Piece"
+osm = ["Parker's Piece"]
+shape = "none"
+green = true
+
+[[landmark]]
+name = "Christ's Pieces"
+osm = ["Christ's Pieces"]
+shape = "none"
+green = true
+
+[[landmark]]
+name = "Coldham's Common"
+osm = ["Coldham's Common"]
+shape = "none"
+green = true
+
+[[landmark]]
+name = "Stourbridge Common"
+osm = ["Stourbridge Common"]
+shape = "none"
+green = true
+
+[[landmark]]
+name = "Sheep's Green"
+osm = ["Sheep's Green"]
+shape = "none"
+green = true
+
+[[landmark]]
+name = "Coe Fen"
+osm = ["Coe Fen"]
+shape = "none"
+green = true

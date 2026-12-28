@@ -21,7 +21,9 @@ AREAS: Final[dict[Layer, str]] = {
     Layer.WOOD: '#D0DFC3',
     Layer.AIRPORT: '#E3E2DC',
     Layer.WATER: '#B9D6E6',
+    Layer.LANDMARK: '#E3CDB4',
 }
+LANDMARK_EDGE: Final[tuple[str, float]] = ('#B8966F', 0.2)  # width in mm
 RIVER_WIDTH: Final[float] = 0.7  # mm
 STREETS: Final[dict[Layer, tuple[str, float]]] = {  # colour, and width in mm
     Layer.RESIDENTIAL: ('#D3D2CC', 0.18),
@@ -252,9 +254,10 @@ def draw_base(
     for layer, colour in AREAS.items():
         group = add(parent, 'g', id=layer)
         if layer in paths:
+            edge = LANDMARK_EDGE if layer is Layer.LANDMARK else (None, None)
             add(
                 group, 'path', d=paths[layer], fill=colour,
-                fill_rule='evenodd',
+                fill_rule='evenodd', stroke=edge[0], stroke_width=edge[1],
             )
         if layer is Layer.WATER:
             _draw_lines(

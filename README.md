@@ -28,8 +28,8 @@ Run every command from the repository root. Install the dependencies with
 uv run cfm build --refresh
 ```
 
-This downloads the sources, then runs `base`, `streets`, `timetable`, `paths`,
-`network`, `counts`, `draw` and `proof` in that order. It writes the map and its
+This downloads the sources, then runs `base`, `landmarks`, `streets`, `timetable`,
+`paths`, `network`, `counts`, `draw` and `proof` in that order. It writes the map and its
 insets to `data/out/` and the proof sheet to `data/out/proof/index.html`. The
 stages take about three minutes.
 
@@ -41,8 +41,8 @@ Each stage is also a command of its own, and writes a record of the settings
 and tables that it read, such as `data/build/paths.json`. When a table is
 missing, or a settings file or an earlier table has changed since, the later
 commands stop and name the first command to run again. Run that one and try
-again, until nothing is named. For `map.toml`, `base`, `streets`, `timetable`
-and `paths` only ask to run again when a group that they read has changed.
+again, until nothing is named. For `map.toml`, `base`, `landmarks`, `streets`,
+`timetable` and `paths` only ask to run again when a group that they read has changed.
 `network` and `counts` ask after any change to it.
 
 New downloads do not make a table out of date. Run `build` to use them. `paths`
@@ -59,6 +59,7 @@ These files are in `config/`:
 - `layout.toml`: corrections to how the lines are laid out
 - `labels.toml`: sizes of the tags, the stops and the names, the routes whose
   tags have round ends, and districts that OpenStreetMap does not have
+- `landmarks.toml`: hospitals, campuses, shops and greens to name
 - `poster.toml`: words of the poster, and the ends of each route
 - `edge.toml`: places that the lines go to past the edge
 - `web.toml`: times of day of the web page, and the names of the operators
@@ -169,6 +170,33 @@ Sizes in `config/labels.toml` are in mm on the sheet, and `place`, `reach` and
 
 Then run `uv run cfm draw`.
 
+### Name a landmark
+
+Add a table to `config/landmarks.toml`:
+
+```toml
+[[landmark]]
+name = "Addenbrooke's Hospital"
+osm = ["Addenbrooke's Hospital (Main building)"]
+shape = "outline"
+```
+
+`osm` has the names of its features in OpenStreetMap. `shape` is `outline` to
+draw those, `buildings` to draw the buildings in them, or `none` for a name
+only. The other keys can be left out:
+
+- `short`: another name, for where the first has no room
+- `box`: west, south, east and north in metres to look in, when two places have
+  one name. Without `osm`, the landmark is the buildings in the box
+- `least`: size in square metres of the smallest building drawn, 150 if left
+  out
+- `green`: `true` for a green or a garden
+- `first`: `true` to place the name before those of the villages, and let it be
+  further away
+
+Then run `uv run cfm landmarks` and `uv run cfm draw`. `draw` lists the
+landmarks that have no room for a name.
+
 ### Change the words of the poster
 
 `config/poster.toml` has the title and the captions of the insets, and two
@@ -233,6 +261,15 @@ uv run cfm base
 This reads the newest OpenStreetMap extract and writes two tables to
 `data/build/`: `base.parquet`, with one row per layer, and `places.parquet`,
 with the settlements, stations and Park & Ride sites.
+
+## Landmarks
+
+```sh
+uv run cfm landmarks
+```
+
+This reads the same extract and writes `data/build/landmarks.parquet`: the
+ground of each landmark in `config/landmarks.toml`, and the shape to draw.
 
 ## Streets
 

@@ -259,7 +259,10 @@ def test_input_problems_without_downloads(built: Path) -> None:
 @pytest.mark.parametrize(('change', 'commands'), [
     pytest.param(
         ('map.toml', '[539500', '[541500'),
-        ['base', 'streets', 'timetable', 'paths', 'network', 'counts'],
+        [
+            'base', 'landmarks', 'streets', 'timetable', 'paths', 'network',
+            'counts',
+        ],
         id='sheet',
     ),
     pytest.param(
@@ -310,7 +313,9 @@ def files_in(*, folder: Path) -> dict[str, bytes]:
     }
 
 
-@pytest.mark.parametrize('stage', ['base', 'streets', 'timetable', 'paths'])
+@pytest.mark.parametrize('stage', [
+    'base', 'landmarks', 'streets', 'timetable', 'paths',
+])
 def test_stage_reads_only_groups_in_its_record(
     built: Path, monkeypatch: pytest.MonkeyPatch, stage: str,
 ) -> None:

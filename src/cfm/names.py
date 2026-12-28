@@ -21,6 +21,8 @@ from cfm.typeface import text_width
 
 CITY: Final[str] = 'city'
 SUBURB: Final[str] = 'suburb'
+LANDMARK: Final[str] = 'landmark'
+GREEN: Final[str] = 'green'  # a landmark that is a green or a garden
 PARK_AND_RIDE: Final[str] = ' Park & Ride'
 LINE: Final[float] = 1.12  # height of a line of text over its size
 TRIM: Final[float] = 0.3  # mm that the letters are lower than their lines
@@ -141,11 +143,9 @@ def place_items(
     list[Item[PlaceName]]
         The names of the places on the sheet.
     """
-    boxes = shapely.union_all([
-        outline.buffer(BOX_GAP) for outline in cloth.outlines.values()
-    ])
+    clear = clear_of(sheet=sheet, cloth=cloth)
     return [
-        _item(
+        price_name(
             place=PlaceName(name, kind, (), point if dotted else None),
             spots=list(
                 _beside(name=name, point=point, size=labels.names.place)
@@ -154,7 +154,7 @@ def place_items(
             ),
             size=labels.names.place,
             cover=cover,
-            clear=_Clear(frame=sheet.frame, boxes=boxes),
+            clear=clear,
         )
         for kind, name, point in _shown(sheet=sheet, places=[
             *zip(
@@ -170,7 +170,7 @@ def place_items(
     ]
 
 
-class _Clear(NamedTuple):
+class Clear(NamedTuple):
     """The ground that names can be on.
 
     Attributes
@@ -206,6 +206,26 @@ class _Clear(NamedTuple):
         return np.asarray(
             inside & ~shapely.intersects(self.boxes, shapely.box(*rects.T)),
         )
+
+
+def clear_of(*, sheet: Sheet, cloth: Cloth) -> Clear:
+    """Find the ground of a sheet that names can be on.
+
+    Parameters
+    ----------
+    sheet : Sheet
+        The sheet.
+    cloth : Cloth
+        The lines on it, and their boxes.
+
+    Returns
+    -------
+    Clear
+        The ground.
+    """
+    return Clear(frame=sheet.frame, boxes=shapely.union_all([
+        outline.buffer(BOX_GAP) for outline in cloth.outlines.values()
+    ]))
 
 
 def _shown(
@@ -253,7 +273,7 @@ def _beside(*, name: str, point: Point, size: float) -> Iterator[Spot]:
     if name.endswith(PARK_AND_RIDE):
         texts.append((name.removesuffix(PARK_AND_RIDE), PARK_AND_RIDE.strip()))
     for lines, ring, (across, down, cost) in product(texts, RINGS, SIDES):
-        half, tall = _half(lines=lines, size=size)
+        half, tall = half_size(lines=lines, size=size)
         side = abs(across) == 1
         yield Spot(
             lines,
@@ -287,7 +307,7 @@ def _round(*, name: str, point: Point, far: int) -> Iterator[Spot]:
         )
 
 
-def _half(*, lines: Sequence[str], size: float) -> tuple[float, float]:
+def half_size(*, lines: Sequence[str], size: float) -> tuple[float, float]:
     """Measure half of a name.
 
     Parameters
@@ -308,13 +328,13 @@ def _half(*, lines: Sequence[str], size: float) -> tuple[float, float]:
     )
 
 
-def _item(
+def price_name(
     *,
     place: PlaceName,
     spots: Sequence[Spot],
     size: float,
     cover: Cover,
-    clear: _Clear,
+    clear: Clear,
 ) -> Item[PlaceName]:
     """Price the positions of a name.
 
@@ -328,7 +348,7 @@ def _item(
         Size of the type in mm.
     cover : Cover
         What it would hide.
-    clear : _Clear
+    clear : Clear
         Where it can be.
 
     Returns
@@ -339,7 +359,7 @@ def _item(
     rects = np.array([
         (spot.x - half, spot.y - tall, spot.x + half, spot.y + tall)
         for spot in spots
-        for half, tall in (_half(lines=spot.lines, size=size),)
+        for half, tall in (half_size(lines=spot.lines, size=size),)
     ])
     fits = clear.holds(rects=rects)
     if place.spot is not None:

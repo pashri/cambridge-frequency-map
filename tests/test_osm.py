@@ -7,7 +7,7 @@ import pytest
 from geopandas.testing import assert_geodataframe_equal
 from shapely import Point, box
 
-from cfm.osm import Extract, read_extract
+from cfm.osm import Extract, read_areas, read_extract
 from cfm.settings import Box
 from cfm.sheet import grown, to_grid
 
@@ -144,3 +144,24 @@ def test_read_extract_relation_has_its_hole(small_extract: Extract) -> None:
     """An area made of several ways keeps the hole in it."""
     meadow = small_extract.areas.iloc[0]['geometry']
     assert [len(part.interiors) for part in meadow.geoms] == [1]
+
+
+def test_read_areas_with_a_key(tmp_path: Path) -> None:
+    """Areas with the key are read, buildings too, if in the area."""
+    path = tmp_path / 'small.osm.opl'
+    path.write_text(
+        SQUARE + WAYS + RELATIONS
+        + 'w10 v1 Tname=Yard,highway=pedestrian,area=yes Nn1,n2,n3,n4,n1\n',
+        encoding='utf-8',
+    )
+    east, north = to_grid(longitudes=[0.1020], latitudes=[52.2010])
+    spot = float(east[0]), float(north[0])
+    area = grown(box=spot + spot, margin=300)
+    buildings = read_areas(path=path, key='building', area=area)
+    assert buildings['osm_id'].tolist() == [3]
+    assert read_areas(
+        path=path, key='name', area=area,
+    )['osm_id'].tolist() == [10]
+    assert read_areas(
+        path=path, key='building', area=grown(box=(0, 0, 0, 0), margin=9),
+    ).empty

@@ -19,9 +19,10 @@ from cfm.drawing import TableError, load_drawable
 from cfm.exits import load_places
 from cfm.gtfs import feed_version
 from cfm.label_settings import load_labels
+from cfm.landmarks import find_landmarks, load_landmarks
 from cfm.network_stage import run_network
 from cfm.order import OrderError
-from cfm.osm import extract_time, read_extract
+from cfm.osm import extract_time, read_areas, read_extract
 from cfm.overrides import load_overrides, override_problems
 from cfm.paths import (
     Fitter,
@@ -175,6 +176,8 @@ def _run_stage(*, name: str, data: Path, config: Path) -> None:
     match name:
         case 'base':
             _base(data=data, config=config)
+        case 'landmarks':
+            _landmarks(data=data, config=config)
         case 'streets':
             _streets(data=data, config=config)
         case 'paths':
@@ -227,6 +230,7 @@ def _parser() -> argparse.ArgumentParser:
         help='when it was downloaded',
     )
     commands.add_parser('base', help='build the base map layers')
+    commands.add_parser('landmarks', help='find the landmarks')
     commands.add_parser('streets', help='build the street graph')
     timing = commands.add_parser(
         'timetable', help='build the stop patterns of one week',
@@ -387,6 +391,39 @@ def _base(*, data: Path, config: Path) -> None:
         base.to_parquet(job.build / 'base.parquet')
         places.to_parquet(job.build / 'places.parquet')
     logger.info('base: %d layers, %d places', len(base), len(places))
+
+
+def _landmarks(*, data: Path, config: Path) -> None:
+    """Find the ground of the landmarks and what to draw of them.
+
+    Parameters
+    ----------
+    data : Path
+        Folder with the sources. The table goes in its ``build`` folder.
+    config : Path
+        Folder of the map's settings.
+    """
+    job = _prepare(
+        stage='landmarks', data=data, config=config, names=[SourceName.OSM],
+    )
+    named, buildings = (
+        read_areas(
+            path=job.sources[SourceName.OSM],
+            key=key,
+            area=job.settings.sheet.extent,
+        )
+        for key in ('name', 'building')
+    )
+    table, problems = find_landmarks(
+        landmarks=load_landmarks(path=config / 'landmarks.toml'),
+        named=named,
+        buildings=buildings,
+    )
+    for problem in problems:
+        logger.warning('%s', problem)
+    with recording(record=job.record, path=job.build / 'landmarks.json'):
+        table.to_parquet(job.build / 'landmarks.parquet')
+    logger.info('landmarks: %d', len(table))
 
 
 def _streets(*, data: Path, config: Path) -> None:
@@ -700,6 +737,7 @@ def _build(
     load_overrides(path=config / 'overrides.toml')
     load_corrections(path=config / 'layout.toml')
     load_labels(path=config / 'labels.toml')
+    load_landmarks(path=config / 'landmarks.toml')
     load_places(path=config / 'edge.toml')
     load_web(path=config / 'web.toml', band=settings.lines.band)
     names = list(SourceName)
@@ -710,6 +748,7 @@ def _build(
     )
     timetable, monday = _load_week(job=job, config=config, day=day)
     _base(data=data, config=config)
+    _landmarks(data=data, config=config)
     _streets(data=data, config=config)
     _write_week(job=job, timetable=timetable, monday=monday)
     _paths(data=data, config=config)

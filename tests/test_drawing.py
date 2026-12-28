@@ -296,10 +296,24 @@ def test_draw_page_clips_to_frame(svg: Element) -> None:
 def test_draw_page_layer_order(svg: Element) -> None:
     """Layers are drawn in a fixed order, those with no row included."""
     wanted = [
-        'built', 'green', 'wood', 'airport', 'water', 'streets', 'rail',
+        'built', 'green', 'wood', 'airport', 'water', 'landmark', 'streets',
+        'rail',
     ]
     ids = [group.get('id') for group in svg.iterfind('g/g')]
     assert ids == wanted
+
+
+def test_draw_base_landmarks(sheet: Sheet) -> None:
+    """Landmarks have an edge, which other areas do not."""
+    parent = Element('g')
+    draw_base(parent=parent, sheet=sheet, base=gpd.GeoDataFrame(
+        {'layer': ['built', 'landmark']},
+        geometry=[box(545000, 258000, 545100, 258100)] * 2, crs=GRID,
+    ))
+    assert [
+        found(root=parent, path=f'g[@id="{layer}"]/path').get('stroke')
+        for layer in ('built', 'landmark')
+    ] == [None, '#B8966F']
 
 
 def test_draw_page_credit_under_frame(svg: Element) -> None:

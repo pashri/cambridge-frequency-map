@@ -463,6 +463,10 @@ details ol {
   #viewport [fill="#DDE8D0"] { fill: #1d2a1e; }
   #viewport [fill="#D0DFC3"] { fill: #223223; }
   #viewport [fill="#E3E2DC"] { fill: #26272a; }
+  #viewport [fill="#E3CDB4"] { fill: #4a3b2b; }
+  #viewport [stroke="#B8966F"] { stroke: #7d6347; }
+  #viewport [fill="#7A5C3E"] { fill: #d3b492; }
+  #viewport [fill="#4B6B3A"] { fill: #a3c48f; }
   #viewport [fill="#B9D6E6"] { fill: #1d3645; }
   #viewport [stroke="#B9D6E6"] { stroke: #1d3645; }
   #viewport [stroke="#D3D2CC"] { stroke: #36373b; }
