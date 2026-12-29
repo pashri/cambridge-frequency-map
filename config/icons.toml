@@ -100,3 +100,8 @@ osm = [
 kind = "school"
 tags = ["amenity=school"]
 part = "Primary"
+
+[[icon]]
+kind = "school"
+tags = ["amenity=school"]
+osm = ["The Galfrid School"]

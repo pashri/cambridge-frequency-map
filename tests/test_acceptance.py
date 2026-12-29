@@ -351,10 +351,10 @@ def breaks(*, text: str) -> dict[str, float]:
     """
     inside = frame_of(text=text)
     boxes = shapely.union_all([
-        shapely.Polygon(points_of(data=data))
-        for data in re.findall(
-            ' d="([^"]*)"', text[text.index('id="boxes"'):],
-        )
+        shapely.Polygon(points_of(data=path.attrib['d']))
+        for path in layer(
+            root=fromstring(text), name='boxes',
+        ).iter(f'{SVG}path')
     ])
     lines = defaultdict(list)
     for routes, data in re.findall('data-routes="(.*?)" d="(.*?)"', text):

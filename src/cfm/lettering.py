@@ -435,8 +435,8 @@ def name_problems(
     -------
     list[str]
         One problem for each place, one for all the landmarks, one for all
-        the icons, one for all the streets, and one for each name with a letter whose width is a
-        guess. Empty when fine.
+        the icons, one for all the streets, and one for each name with a
+        letter whose width is a guess. Empty when fine.
     """
     names = [
         put.item.thing.name

@@ -9,10 +9,19 @@ import shapely
 from shapely import LineString, Point, Polygon, box
 from shapely.geometry.base import BaseGeometry
 
+from cfm import names, street_names, tags
 from cfm.cli import main
 from cfm.cover import Cover
 from cfm.frequency import Frequency
-from cfm.icon_marks import GLYPHS, REACH, WORDS, Icon, draw_icons, icon_items
+from cfm.icon_marks import (
+    GLYPHS,
+    RANKS,
+    REACH,
+    WORDS,
+    Icon,
+    draw_icons,
+    icon_items,
+)
 from cfm.icons import IconError, IconKind, IconRule, find_icons, load_icons
 from cfm.names import LINE_GAP
 from cfm.osm import GRID
@@ -55,6 +64,8 @@ def test_load_icons_of_the_map() -> None:
     assert [rule.osm for rule in rules if rule.first] == [
         ('Catholic Church of Our Lady and the English Martyrs',),
     ]
+    schools = [rule for rule in rules if rule.kind is IconKind.SCHOOL]
+    assert 'The Galfrid School' in schools[-1].osm
 
 
 def test_load_icons_fills_in_the_rest(tmp_path: Path) -> None:
@@ -337,6 +348,9 @@ def test_icon_items_order() -> None:
     assert early.rank < 1 < 3 < church.rank < school.rank
     assert early.limit > church.limit
     assert early.must and not church.must
+    others = (tags.MUST, tags.NORMAL, tags.CHEAP, names.UNDOTTED)
+    last = max(*(rank for rank, _ in others), street_names.RANKS[1] + 1)
+    assert set(RANKS) == set(IconKind) and min(RANKS.values()) > last
 
 
 def test_icon_items_off_the_sheet() -> None:
