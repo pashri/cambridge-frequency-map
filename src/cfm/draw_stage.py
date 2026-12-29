@@ -320,6 +320,7 @@ def _label_inputs(
         names=street_names(network=layout.network, tables=tables),
         places=load_places(path=config / 'edge.toml'),
         landmarks=landmarks,
+        icons=gpd.read_parquet(build / 'icons.parquet'),
     )
 
 

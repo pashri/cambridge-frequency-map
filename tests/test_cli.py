@@ -27,7 +27,7 @@ from cfm.sources import SOURCES, SourceName
 CONFIG: Final[Path] = Path(__file__).parents[1] / 'config'
 CONFIG_FILES: Final[tuple[str, ...]] = (
     'map.toml', 'terms.toml', 'overrides.toml', 'layout.toml', 'labels.toml',
-    'edge.toml', 'landmarks.toml',
+    'edge.toml', 'landmarks.toml', 'icons.toml',
 )
 
 
@@ -52,6 +52,7 @@ def other_warnings(*, caplog: pytest.LogCaptureFixture) -> list[str]:
             for words in (
                 'no room to name', 'edge.toml', 'poster.toml',
                 'run all the way', 'landmarks not in',
+                'icons not in', 'no room for the icons',
             )
         )
     ]
@@ -472,11 +473,17 @@ def test_draw_has_the_landmarks(
         'shape = "outline"\n',
         encoding='utf-8',
     )
+    (config / 'icons.toml').write_text(
+        '[[icon]]\nkind = "library"\ntags = ["amenity=parking"]\n'
+        'osm = ["Car Park 1"]\n',
+        encoding='utf-8',
+    )
     for command in ('landmarks', 'draw'):
         assert main([*counted_store, command]) == 0
     text = (tmp_path / 'out' / 'hospital.svg').read_text(encoding='utf-8')
     assert 'Car Park</text>' in text
     assert '<g id="landmark"><path' in text
+    assert '<title>Car Park 1, library</title>' in text
 
 
 def test_draw_logs_problems(
@@ -588,7 +595,7 @@ def test_build_runs_every_stage(
     assert main([*small_store, 'build']) == 0
     assert set(files_in(folder=tmp_path / 'build')) == {
         'base.parquet', 'places.parquet', 'landmarks.parquet',
-        'landmarks.json', 'streets.parquet',
+        'icons.parquet', 'landmarks.json', 'streets.parquet',
         'stops.parquet', 'patterns.parquet', 'week.json', 'steps.parquet',
         'calls.parquet', 'checks.parquet', 'times.parquet',
         'nodes.parquet', 'network.parquet', 'chains.parquet',

@@ -16,6 +16,7 @@ from cfm.cover import Cover
 from cfm.drawing import BASELINE, DOT, INK, WHITE, Tables
 from cfm.elements import add, path_data
 from cfm.exits import EdgePlaces, exit_problems
+from cfm.icon_marks import REACH, Icon, draw_icons, icon_items
 from cfm.label_settings import (
     LabelSettings,
     NameSettings,
@@ -75,8 +76,8 @@ class Lettering:
         What the tag of each route says.
     tags : tuple[Placed[Tag], ...]
         The groups of tags.
-    places : tuple[Placed[PlaceName], ...]
-        The names of the places and the landmarks.
+    places : tuple[Placed[PlaceName] | Placed[Icon], ...]
+        The names of the places and the landmarks, and the icons.
     streets : tuple[Placed[StreetName], ...]
         The names of the streets.
     spots : tuple[Point, ...]
@@ -94,7 +95,7 @@ class Lettering:
     marks: tuple[StopMark, ...]
     signs: Mapping[str, Sign]
     tags: tuple[Placed[Tag], ...]
-    places: tuple[Placed[PlaceName], ...]
+    places: tuple[Placed[PlaceName] | Placed[Icon], ...]
     streets: tuple[Placed[StreetName], ...]
     spots: tuple[Point, ...]
     stations: tuple[Station, ...]
@@ -127,6 +128,8 @@ class LabelInputs:
         Where the lines go past the edge of the map.
     landmarks : gpd.GeoDataFrame
         The landmarks to name.
+    icons : gpd.GeoDataFrame
+        Where the icons are.
     """
 
     layout: LayoutTables
@@ -138,6 +141,7 @@ class LabelInputs:
     names: Named
     places: EdgePlaces
     landmarks: gpd.GeoDataFrame
+    icons: gpd.GeoDataFrame
 
 
 def letter_view(
@@ -197,7 +201,10 @@ def letter_view(
         marks=tuple(marks),
         signs=inputs.signs,
         tags=tags,
-        places=_of_kind(kind=PlaceName, placed=placed),
+        places=(
+            *_of_kind(kind=PlaceName, placed=placed),
+            *_of_kind(kind=Icon, placed=placed),
+        ),
         streets=_of_kind(kind=StreetName, placed=placed),
         spots=tuple(spots),
         stations=tuple(stations),
@@ -263,7 +270,8 @@ def _items(
     Returns
     -------
     list[Item[Any]]
-        The tags, and the names of the places, landmarks and streets.
+        The tags, the icons, and the names of the places, landmarks and
+        streets.
     """
     labels = inputs.labels
     cover = Cover(
@@ -296,6 +304,14 @@ def _items(
             landmarks=inputs.landmarks,
             cover=cover,
             size=labels.names.landmark,
+        ),
+        *icon_items(
+            sheet=view.sheet,
+            cloth=cloth,
+            icons=inputs.icons,
+            cover=cover,
+            size=labels.names.icon,
+            reach=REACH[view.name != 'main'],
         ),
         *street_items(
             view=view,
@@ -419,7 +435,7 @@ def name_problems(
     -------
     list[str]
         One problem for each place, one for all the landmarks, one for all
-        the streets, and one for each name with a letter whose width is a
+        the icons, one for all the streets, and one for each name with a letter whose width is a
         guess. Empty when fine.
     """
     names = [
@@ -434,6 +450,9 @@ def name_problems(
     landmarks = [
         item for item in names_left if item.thing.kind in {LANDMARK, GREEN}
     ]
+    icons = sorted(
+        item.thing.name for item in left if isinstance(item.thing, Icon)
+    )
     return [
         *(
             f'no room for {item.name}'
@@ -445,6 +464,7 @@ def name_problems(
                 sorted(item.thing.name for item in landmarks)
             ),
         ] if landmarks else []),
+        *([f'no room for the icons of {", ".join(icons)}'] if icons else []),
         *([f'no room to name {", ".join(streets)}'] if streets else []),
         *(
             f'the width of {letters} in "{name}" is a guess'
@@ -497,7 +517,7 @@ def draw_stops(
 def draw_names(
     *, parent: Element, defs: Element, lettering: Lettering,
 ) -> None:
-    """Draw the names of the streets and the places.
+    """Draw the names of the streets and the places, and the icons.
 
     Parameters
     ----------
@@ -528,6 +548,9 @@ def draw_names(
                 href=f'#street-{number}', startOffset='50%',
                 text_anchor='middle',
             )
+    draw_icons(
+        parent=parent, placed=_of_kind(kind=Icon, placed=lettering.places),
+    )
     group = add(
         parent, 'g', id='places', font_size=sizes.place, fill=INK,
         text_anchor='middle', **NAME_HALO,
@@ -537,7 +560,7 @@ def draw_names(
             group, 'circle', cx=spot.x, cy=spot.y, r=DOT / 2,
             stroke_width=SPOT_EDGE,
         )
-    for name in lettering.places:
+    for name in _of_kind(kind=PlaceName, placed=lettering.places):
         _draw_place(parent=group, placed=name, sizes=sizes)
 
 

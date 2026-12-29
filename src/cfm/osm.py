@@ -163,6 +163,36 @@ def read_areas(*, path: Path, key: str, area: Box) -> gpd.GeoDataFrame:
     return _frame(features=features, area=area).drop(columns='nodes')
 
 
+def read_points(*, path: Path, key: str, area: Box) -> gpd.GeoDataFrame:
+    """Read the points with a key that are on some ground.
+
+    Parameters
+    ----------
+    path : Path
+        An OpenStreetMap file.
+    key : str
+        The key.
+    area : Box
+        Ground to read, in metres on the National Grid.
+
+    Returns
+    -------
+    gpd.GeoDataFrame
+        The points, as in an ``Extract``.
+    """
+    processor = osmium.FileProcessor(
+        str(path), osmium.osm.NODE,
+    ).with_filter(osmium.filter.KeyFilter(key))
+    features = [
+        feature
+        for item in processor
+        for feature in _built(
+            item=item, shape=Shape.POINTS, tags=dict(item.tags),
+        )
+    ]
+    return _frame(features=features, area=area).drop(columns='nodes')
+
+
 def extract_time(*, path: Path) -> str:
     """Read when an extract was made.
 

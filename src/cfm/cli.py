@@ -18,11 +18,12 @@ from cfm.draw_stage import run_draw, run_pdf, run_trains
 from cfm.drawing import TableError, load_drawable
 from cfm.exits import load_places
 from cfm.gtfs import feed_version
+from cfm.icons import find_icons, load_icons
 from cfm.label_settings import load_labels
 from cfm.landmarks import find_landmarks, load_landmarks
 from cfm.network_stage import run_network
 from cfm.order import OrderError
-from cfm.osm import extract_time, read_areas, read_extract
+from cfm.osm import extract_time, read_areas, read_extract, read_points
 from cfm.overrides import load_overrides, override_problems
 from cfm.paths import (
     Fitter,
@@ -394,12 +395,12 @@ def _base(*, data: Path, config: Path) -> None:
 
 
 def _landmarks(*, data: Path, config: Path) -> None:
-    """Find the ground of the landmarks and what to draw of them.
+    """Find the landmarks and what to draw of them, and the icons.
 
     Parameters
     ----------
     data : Path
-        Folder with the sources. The table goes in its ``build`` folder.
+        Folder with the sources. The tables go in its ``build`` folder.
     config : Path
         Folder of the map's settings.
     """
@@ -407,24 +408,32 @@ def _landmarks(*, data: Path, config: Path) -> None:
         stage='landmarks', data=data, config=config, names=[SourceName.OSM],
     )
     landmarks = load_landmarks(path=config / 'landmarks.toml')
-    named, buildings = (
-        read_areas(
+    rules = load_icons(path=config / 'icons.toml')
+    named, buildings, points = (
+        read(
             path=job.sources[SourceName.OSM],
             key=key,
             area=job.settings.sheet.extent,
         )
-        for key in ('name', 'building')
+        for read, key in (
+            (read_areas, 'name'), (read_areas, 'building'),
+            (read_points, 'name'),
+        )
     )
     table, problems = find_landmarks(
         landmarks=landmarks,
         named=named,
         buildings=buildings,
     )
-    for problem in problems:
+    icons, missing = find_icons(
+        rules=rules, named=pd.concat([named, points], ignore_index=True),
+    )
+    for problem in problems + missing:
         logger.warning('%s', problem)
     with recording(record=job.record, path=job.build / 'landmarks.json'):
         table.to_parquet(job.build / 'landmarks.parquet')
-    logger.info('landmarks: %d', len(table))
+        icons.to_parquet(job.build / 'icons.parquet')
+    logger.info('landmarks: %d, icons: %d', len(table), len(icons))
 
 
 def _streets(*, data: Path, config: Path) -> None:
@@ -739,6 +748,7 @@ def _build(
     load_corrections(path=config / 'layout.toml')
     load_labels(path=config / 'labels.toml')
     load_landmarks(path=config / 'landmarks.toml')
+    load_icons(path=config / 'icons.toml')
     load_places(path=config / 'edge.toml')
     load_web(path=config / 'web.toml', band=settings.lines.band)
     names = list(SourceName)

@@ -9,6 +9,8 @@ import pytest
 from shapely import LineString, Point, Polygon
 
 from cfm.frequency import Frequency
+from cfm.icon_marks import Icon
+from cfm.icons import IconKind
 from cfm.label_settings import LabelSettings, load_labels
 from cfm.lettering import (
     Lettering,
@@ -161,17 +163,19 @@ def test_tag_problems() -> None:
     assert len(problems) == 3
 
 
-def name_of(thing: PlaceName | StreetName) -> Item[PlaceName | StreetName]:
+def name_of(
+    thing: PlaceName | StreetName | Icon,
+) -> Item[PlaceName | StreetName | Icon]:
     """Make a name with one position.
 
     Parameters
     ----------
-    thing : PlaceName | StreetName
+    thing : PlaceName | StreetName | Icon
         The name.
 
     Returns
     -------
-    Item[PlaceName | StreetName]
+    Item[PlaceName | StreetName | Icon]
         The name, 20 mm wide and 10 mm down.
     """
     return Item(
@@ -234,7 +238,7 @@ def test_draw_names(labels: LabelSettings) -> None:
 
 def test_name_problems() -> None:
     """Names with no place are listed, and letters of unknown width."""
-    def street(name: str) -> Item[PlaceName | StreetName]:
+    def street(name: str) -> Item[PlaceName | StreetName | Icon]:
         return replace(name_of(StreetName(name, ())), name=name)
 
     assert name_problems(
@@ -246,10 +250,13 @@ def test_name_problems() -> None:
             name_of(PlaceName('Market', 'landmark', (), None)),
             name_of(PlaceName('Coe Fen', 'green', (), None)),
             name_of(PlaceName('Coton', 'green', (), None)),
+            name_of(Icon('Tesco', IconKind.SHOP)),
+            name_of(Icon('Asda', IconKind.SHOP)),
         ],
     ) == [
         'no room for the name of Coton',
         'no room to name the landmarks Coe Fen, Coton, Market',
+        'no room for the icons of Asda, Tesco',
         'no room to name Bene\'t, Mill Road (545000 258000), Short Street',
         'the width of ŷ in "Rhŷl" is a guess',
     ]

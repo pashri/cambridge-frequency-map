@@ -11,6 +11,8 @@ from cfm.drawing import CREDIT, Week
 from cfm.elements import add
 from cfm.frequency import Frequency
 from cfm.furniture import draw_credits
+from cfm.icon_marks import GLYPHS, WORDS
+from cfm.icons import IconKind
 from cfm.label_settings import LabelSettings, load_labels
 from cfm.poster import INSETS, PosterParts, draw_poster
 from cfm.poster_settings import PosterSettings, load_poster
@@ -185,6 +187,10 @@ def test_draw_poster_key(
         for tag in key.iter('g')
         if tag.get('class') == 'tag'
     ] == ['A:1', 'A:2', 'B:2']
+    glyphs = [path.get('d') for path in key.iter('path')]
+    words = [text.text for text in key.iter('text')]
+    for kind in IconKind:
+        assert GLYPHS[kind] in glyphs and WORDS[kind] in words
 
 
 def test_list_routes() -> None:

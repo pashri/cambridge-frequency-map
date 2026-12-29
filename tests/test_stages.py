@@ -193,6 +193,11 @@ def edit(*, folder: Path, change: Change) -> None:
         id='landmarks',
     ),
     pytest.param(
+        ('icons.toml', '', ''),
+        ['', '', '', 'landmarks', ''],
+        id='icons',
+    ),
+    pytest.param(
         ('layout.toml', '', ''),
         ['', '', 'network', 'network', ''],
         id='layout',

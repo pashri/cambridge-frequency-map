@@ -41,6 +41,16 @@ LEAST_NAMED: Final[dict[str, tuple[int, int]]] = {  # lines of
     # the names of places, and names of streets
     'map': (106, 133), 'centre': (11, 15), 'station': (3, 5), 'hospital': (9, 9),
 }
+LEAST_MARKED: Final[dict[str, int]] = {  # icons
+    'map': 72, 'centre': 18, 'station': 3, 'hospital': 3,
+}
+CHURCHES: Final[dict[str, set[str]]] = {  # that have to have an icon
+    'map': {'Holy Trinity', 'St Andrew The Great'},
+    'centre': {
+        'Holy Trinity', 'St Andrew The Great',
+        'Catholic Church of Our Lady and the English Martyrs',
+    },
+}
 MOST_COVERED: Final[dict[str, float]] = {  # share of the lines under tags
     'map': 0.1, 'centre': 0.22, 'station': 0.22, 'hospital': 0.13,
 }
@@ -554,8 +564,56 @@ def names_of(*, root: Element) -> tuple[list[Polygon], list[BaseGeometry]]:
     ]
 
 
+def icons_of(*, root: Element) -> dict[str, BaseGeometry]:
+    """Find the icons of a drawing.
+
+    Parameters
+    ----------
+    root : Element
+        The root of the SVG.
+
+    Returns
+    -------
+    dict[str, BaseGeometry]
+        The place of each in mm, by its title.
+    """
+    places: dict[str, BaseGeometry] = {}
+    for number, path in enumerate(layer(root=root, name='icons')):
+        left, top, scale = map(
+            float, re.findall(r'[\d.]+', path.attrib['transform']),
+        )
+        title = path.findtext(f'{SVG}title')
+        places[f'{title} {number}'] = shapely.box(
+            left, top, left + 10 * scale, top + 10 * scale,
+        )
+    return places
+
+
+def check_icons(
+    *, name: str, root: Element, others: Sequence[BaseGeometry],
+) -> None:
+    """Check that the icons are there and touch nothing.
+
+    Parameters
+    ----------
+    name : str
+        The drawing.
+    root : Element
+        The root of the SVG.
+    others : Sequence[BaseGeometry]
+        The tags, the boxes and the names.
+    """
+    icons = icons_of(root=root)
+    assert len(icons) >= LEAST_MARKED[name]
+    for church in CHURCHES.get(name, set()):
+        assert any(title.startswith(f'{church}, ') for title in icons)
+    around = shapely.union_all(others)
+    assert not any(icon.intersects(around) for icon in icons.values())
+    assert not touching(shapes=list(icons.values()))
+
+
 def check_lettering(*, name: str, text: str) -> None:
-    """Check the tags, the stops and the names of a drawing.
+    """Check the tags, the stops, the names and the icons of a drawing.
 
     Parameters
     ----------
@@ -583,6 +641,9 @@ def check_lettering(*, name: str, text: str) -> None:
     solid = [tag.buffer(-0.16) for _, tag in tags]
     assert not touching(shapes=[*solid, *boxes, *rooms])
     assert not touching(shapes=[*rooms, *streets])
+    check_icons(name=name, root=root, others=[
+        *solid, *boxes, *rooms, *streets,
+    ])
     covered = shapely.union_all(solid)
     assert not any(street.intersects(covered) for street in streets)
     assert len(rooms) >= LEAST_NAMED[name][0]

@@ -57,9 +57,11 @@ These files are in `config/`:
 - `terms.toml`: school terms and half-term breaks
 - `overrides.toml`: corrections to the streets a route uses
 - `layout.toml`: corrections to how the lines are laid out
-- `labels.toml`: sizes of the tags, the stops and the names, the routes whose
+- `labels.toml`: sizes of the tags, the stops, the names and the icons, the routes whose
   tags have round ends, and districts that OpenStreetMap does not have
 - `landmarks.toml`: hospitals, campuses, shops and greens to name
+- `icons.toml`: churches, museums, supermarkets and the like to mark with an
+  icon
 - `poster.toml`: words of the poster, and the ends of each route
 - `edge.toml`: places that the lines go to past the edge
 - `web.toml`: times of day of the web page, and the names of the operators
@@ -198,6 +200,30 @@ buildings in them, or `none` for a name only. The other keys can be left out:
 Then run `uv run cfm landmarks` and `uv run cfm draw`. `draw` lists the
 landmarks that have no room for a name.
 
+### Add an icon
+
+Add names to a table of `config/icons.toml`, or add another table:
+
+```toml
+[[icon]]
+kind = "church"
+tags = ["amenity=place_of_worship"]
+osm = ["Holy Trinity", "Round Church"]
+```
+
+`kind` is `hospital`, `museum`, `stage`, `pool`, `church`, `mosque`, `shop`,
+`library` or `school`. `osm` has the names of the features in OpenStreetMap, and
+a feature needs one of the `tags` too. Every feature of a name has an icon, but
+those within 150 metres of each other share one. The other keys can be left
+out:
+
+- `part`: a part of the name, instead of `osm`, for every feature that has it
+- `first`: `true` to place the icon before the route tags, which then go round
+  it
+
+Then run `uv run cfm landmarks` and `uv run cfm draw`. `draw` lists the icons
+that have no room.
+
 ### Change the words of the poster
 
 `config/poster.toml` has the title and the captions of the insets, and two
@@ -270,7 +296,8 @@ uv run cfm landmarks
 ```
 
 This reads the same extract and writes `data/build/landmarks.parquet`: the
-ground of each landmark in `config/landmarks.toml`, and the shape to draw.
+ground of each landmark in `config/landmarks.toml`, and the shape to draw. It
+also writes `icons.parquet`: the place of each icon in `config/icons.toml`.
 
 ## Streets
 

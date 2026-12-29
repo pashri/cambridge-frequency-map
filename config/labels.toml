@@ -26,6 +26,7 @@ thin = 0.9           # mm; a narrower line is thin
 place = 2.4          # mm, size of the type
 street = 2.1         # mm, size of the type
 landmark = 2.1       # mm, size of the type
+icon = 3.0           # mm across
 
 [[district]]
 name = "Arbury"

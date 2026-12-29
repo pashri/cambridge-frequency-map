@@ -7,7 +7,7 @@ import pytest
 from geopandas.testing import assert_geodataframe_equal
 from shapely import Point, box
 
-from cfm.osm import Extract, read_areas, read_extract
+from cfm.osm import Extract, read_areas, read_extract, read_points
 from cfm.settings import Box
 from cfm.sheet import grown, to_grid
 
@@ -165,3 +165,16 @@ def test_read_areas_with_a_key(tmp_path: Path) -> None:
     assert read_areas(
         path=path, key='building', area=grown(box=(0, 0, 0, 0), margin=9),
     ).empty
+
+
+def test_read_points_with_a_key(tmp_path: Path) -> None:
+    """Points with the key are read, if in the area."""
+    path = tmp_path / 'small.osm.opl'
+    path.write_text(SQUARE + WAYS + RELATIONS, encoding='utf-8')
+    east, north = to_grid(longitudes=[0.1020], latitudes=[52.2010])
+    spot = float(east[0]), float(north[0])
+    points = read_points(
+        path=path, key='name', area=grown(box=spot + spot, margin=300),
+    )
+    assert points['osm_id'].tolist() == [9]
+    assert points.geometry[0].distance(Point(spot)) < 100

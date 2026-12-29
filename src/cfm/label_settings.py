@@ -92,7 +92,7 @@ class StopMarkSettings:
 
 @dataclass(frozen=True, kw_only=True)
 class NameSettings:
-    """Sizes of the type of the names, in mm.
+    """Sizes of the type of the names, and of the icons, in mm.
 
     Attributes
     ----------
@@ -102,11 +102,14 @@ class NameSettings:
         That of streets.
     landmark : float
         That of landmarks.
+    icon : float
+        Side of an icon.
     """
 
     place: float
     street: float
     landmark: float
+    icon: float
 
 
 @dataclass(frozen=True, kw_only=True)

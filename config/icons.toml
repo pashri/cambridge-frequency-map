@@ -1,0 +1,102 @@
+[[icon]]
+kind = "hospital"
+tags = ["amenity=hospital", "building=hospital"]
+osm = [
+    "Addenbrooke's Hospital (Main building)",
+    "Rosie Maternity Hospital",
+    "The Royal Papworth Hospital",
+    "Fulbourn Hospital (psychiatric)",
+    "Brookfields Hospital",
+    "Nuffield Health Cambridge Hospital",
+    "Cambridge Lea Hospital (Spire)",
+]
+
+[[icon]]
+kind = "museum"
+tags = ["tourism=museum"]
+osm = [
+    "Fitzwilliam Museum",
+    "Kettle's Yard House",
+    "Museum of Zoology",
+    "Sedgwick Museum of Earth Sciences",
+    "The Centre for Computing History",
+    "Cambridge Museum of Technology",
+    "The Polar Museum",
+    "The Museum of Cambridge",
+]
+
+[[icon]]
+kind = "stage"
+tags = [
+    "amenity=theatre",
+    "amenity=cinema",
+    "amenity=arts_centre",
+    "amenity=events_venue",
+    "building=university",
+]
+osm = [
+    "Arts Theatre",
+    "ADC Theatre",
+    "Cambridge Junction",
+    "Corn Exchange",
+    "West Road Concert Hall",
+    "The Light Cinema",
+    "Arts Picturehouse",
+    "Everyman",
+]
+
+[[icon]]
+kind = "pool"
+tags = ["leisure=sports_centre", "leisure=swimming_pool"]
+osm = ["Parkside Pools", "Abbey Leisure Centre", "Jesus Green Lido"]
+
+[[icon]]
+kind = "church"
+tags = ["amenity=place_of_worship"]
+osm = ["Catholic Church of Our Lady and the English Martyrs"]
+first = true
+
+[[icon]]
+kind = "church"
+tags = ["amenity=place_of_worship"]
+osm = [
+    "Holy Trinity",
+    "St Andrew The Great",
+    "Great Saint Mary, The University Church",
+    "Round Church",
+    "King's College Chapel",
+    "The C3 Church",
+    "Eden Chapel",
+    "St Paul's",
+    "St Barnabas",
+    "Christ Church of St Andrew The Less",
+]
+
+[[icon]]
+kind = "mosque"
+tags = ["amenity=place_of_worship"]
+osm = ["Cambridge Central Mosque"]
+
+[[icon]]
+kind = "shop"
+tags = ["shop=supermarket"]
+osm = ["Tesco", "Asda", "Sainsbury's", "Waitrose", "Lidl", "Aldi"]
+
+[[icon]]
+kind = "library"
+tags = ["amenity=library"]
+osm = [
+    "Cambridge Central Library and Learning Centre",
+    "Milton Road Library",
+    "Rock Road Library",
+    "Arbury Court Library",
+    "Histon Library",
+    "Barnwell Library",
+    "Cherry Hinton Library",
+    "Great Shelford Library",
+]
+
+[[icon]]
+kind = "school"
+tags = ["amenity=school"]
+part = "Primary"

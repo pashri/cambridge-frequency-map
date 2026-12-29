@@ -9,6 +9,9 @@ from cfm.busway import EDGE
 from cfm.drawing import BASELINE, INK, WHITE, Week
 from cfm.elements import add
 from cfm.frequency import Frequency
+from cfm.icon_marks import WORDS as ICON_WORDS
+from cfm.icon_marks import draw_glyph
+from cfm.icons import IconKind
 from cfm.label_settings import LabelSettings
 from cfm.linework import DASH
 from cfm.railway import BOX, BOX_STYLE, STROKES
@@ -25,6 +28,9 @@ STEP: Final[float] = 4.9  # mm from one row of the key to the next
 SAMPLE: Final[float] = 13  # mm; length of a line in the key
 WORDS: Final[float] = 15.5  # mm from the left of a sample to its words
 COLUMNS: Final[tuple[float, ...]] = (0, 74, 144)  # mm from the left of the key
+ICONS: Final[tuple[float, ...]] = (222, 255)  # mm from the left of the key
+ICON_WORD: Final[float] = 4.5  # mm from the left of an icon to its words
+ICON_ROWS: Final[int] = 5  # in a column of the key
 TICK: Final[float] = 1.2  # mm
 NORTH: Final[str] = 'M0 -5L1.9 0.6L0 -0.6L-1.9 0.6Z'  # mm
 CREDIT_TEXT: Final[float] = 2.3  # mm, size of the type
@@ -120,7 +126,7 @@ def draw_key(
     style : TagStyle
         How the tags and the lines look.
     labels : LabelSettings
-        Sizes of the stops.
+        Sizes of the stops and the icons.
     at : tuple[float, float]
         The left, and the middle of the first row, in mm.
     """
@@ -138,6 +144,33 @@ def draw_key(
                 group, 'text', words, x=left + across + WORDS,
                 y=middle + BASELINE * TEXT,
             )
+    _icon_rows(parent=group, size=labels.names.icon, at=at)
+
+
+def _icon_rows(
+    *, parent: Element, size: float, at: tuple[float, float],
+) -> None:
+    """Draw what each icon means.
+
+    Parameters
+    ----------
+    parent : Element
+        The element to draw into.
+    size : float
+        Side of an icon in mm.
+    at : tuple[float, float]
+        The left of the key, and the middle of its first row, in mm.
+    """
+    for number, kind in enumerate(IconKind):
+        column, row = divmod(number, ICON_ROWS)
+        left, middle = at[0] + ICONS[column], at[1] + row * STEP
+        draw_glyph(
+            parent=parent, kind=kind, at=(left, middle - size / 2), size=size,
+        )
+        add(
+            parent, 'text', ICON_WORDS[kind], x=left + ICON_WORD,
+            y=middle + BASELINE * TEXT,
+        )
 
 
 def _class_rows(*, lines: LineSettings) -> list[tuple[Drawer, str]]:

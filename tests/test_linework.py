@@ -467,8 +467,8 @@ def test_draw_map_layer_order(
     content = root.find("g[@clip-path='url(#frame)']")
     assert content is not None
     names = [group.get('id') for group in content.findall('g')]
-    assert names[-8:] == [
+    assert names[-9:] == [
         'rail', 'lines', 'stops', 'boxes', 'stations', 'street-names',
-        'places', 'tags',
+        'icons', 'places', 'tags',
     ]
     assert layer(root=root, name='places').get('stroke') == '#FFFFFF'

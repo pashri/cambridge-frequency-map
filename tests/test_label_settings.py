@@ -20,6 +20,7 @@ def test_load_labels_reads_labels_toml() -> None:
     assert labels.tags.rounded == ('SESX:8', 'A2BR:18')
     assert labels.stops.place == 130
     assert labels.names.street == 2.1
+    assert labels.names.icon == 3
     assert labels.districts[0] == District(
         name='Arbury', point=Point(544950, 260500),
     )

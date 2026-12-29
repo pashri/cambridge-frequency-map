@@ -288,3 +288,33 @@ shape = "outline"
 name = "Leisure Park"
 osm = ["Cambridge Leisure Park"]
 shape = "outline"
+
+[[landmark]]
+name = "King's College"
+osm = ["King's College (University of Cambridge)"]
+shape = "buildings"
+
+[[landmark]]
+name = "Trinity College"
+osm = ["Trinity College (University of Cambridge)"]
+shape = "buildings"
+
+[[landmark]]
+name = "St John's College"
+osm = ["St John's College (University of Cambridge)"]
+shape = "buildings"
+
+[[landmark]]
+name = "University Library"
+osm = ["University Library"]
+shape = "outline"
+
+[[landmark]]
+name = "Fitzwilliam Museum"
+osm = ["Fitzwilliam Museum"]
+shape = "buildings"
+
+[[landmark]]
+name = "Hills Road Sixth Form College"
+osm = ["Hills Road Sixth Form College"]
+shape = "buildings"
